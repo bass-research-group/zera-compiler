@@ -745,7 +745,12 @@ void DACSpawning::implementDACIterSpawnOnHelper(
     if (PrimaryIVStart->getType() != End->getType())
       Start = Builder.CreateZExtOrTrunc(PrimaryIVStart, End->getType());
     IterCount = Builder.CreateSub(End, Start, "itercount");
-    Value *IterCountCmp = Builder.CreateICmpUGT(IterCount, Grainsize);
+    Value *IterCountCmp = nullptr;
+    if (TL.isInclusiveRange()) {
+      IterCountCmp = Builder.CreateICmpUGE(IterCount, Grainsize);
+    } else {
+      IterCountCmp = Builder.CreateICmpUGT(IterCount, Grainsize);
+    }
     Instruction *RecurTerm =
       SplitBlockAndInsertIfThen(IterCountCmp, PreheaderOrigFront,
                                 /*Unreachable=*/false,
@@ -942,6 +947,20 @@ Task *LoopSpawningImpl::getTaskIfTapirLoop(const Loop *L) {
       ORE.emit(TapirLoopInfo::createMissedAnalysis(LS_NAME, "ComplexPreheader",
                                                    L)
                << "loop preheader not terminated by a branch");
+      emitMissedWarning(L, Hints, &ORE);
+    }
+    return nullptr;
+  }
+
+  if (!isa<BranchInst>(L->getLoopLatch()->getTerminator()) ||
+      dyn_cast<BranchInst>(L->getLoopLatch()->getTerminator())
+          ->isUnconditional()) {
+    LLVM_DEBUG(
+        dbgs() << "Loop latch is not terminated by a conditional branch.\n");
+    if (hintsDemandOutlining(Hints)) {
+      ORE.emit(
+          TapirLoopInfo::createMissedAnalysis(LS_NAME, "UnexpectedLatch", L)
+          << "loop latch not terminated by a conditional branch");
       emitMissedWarning(L, Hints, &ORE);
     }
     return nullptr;

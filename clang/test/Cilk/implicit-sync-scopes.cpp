@@ -2050,7 +2050,7 @@ int parfor_trycatch(int a) {
 
 // CHECK: [[PFORINC1]]:
 // CHECK-O0: br i1 {{.+}}, label {{.+}}, label %[[PFORSYNC1:.+]], !llvm.loop
-// CHECK-O1: br i1 {{.+}}, label %[[PFORSYNC1:.+]], label {{.+}}, !llvm.loop
+// CHECK-O1: br i1 {{.+}}, label %[[PFORSYNC1:.+]], label {{.+}} !llvm.loop
 
 // CHECK: [[PFORSYNC1]]:
 // CHECK-O0: sync within %[[PFORSYNCREG1]], label %[[PFORSYNCCONT1:.+]]
