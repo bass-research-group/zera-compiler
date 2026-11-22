@@ -2302,7 +2302,10 @@ Expr *Sema::BuildHyperobjectLookup(Expr *E, bool Pointer) {
   Expr *VarAddr;
   if (Pointer) {
     VarAddr = E;
-  } else if (HT->getElementType()->isDependentType()) {
+  } else if (ResultType->isDependentType() ||
+             (CurContext->isDependentContext() && E->isLValue())) {
+    // Instantiation rebuilds unary & on a reducer as the address of its
+    // current view. The lookup itself needs the address of the reducer.
     ExprResult Address =
       BuildBuiltinCallExpr(Loc, Builtin::BI__builtin_addressof, E);
     assert(Address.isUsable());
