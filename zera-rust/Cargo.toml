@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/zera", "examples/basic", "examples/zkp", "examples/p3"]
+
+[profile.release]
+codegen-units = 1
+panic = "abort"
+debug = false
+
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(zera)'] }
+
+[patch.crates-io]
+# Plonky3 Goldilocks with its x86 inline asm gated on not(zera); see vendor/README
+p3-goldilocks = { path = "vendor/p3-goldilocks" }

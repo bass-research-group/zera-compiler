@@ -1,0 +1,49 @@
+host nezha NVIDIA GeForce RTX 5080, 0 % 2026-11-21T20:29:05-05:00
+== ntt 2^22
+rust  -default ntt cpu n=2^22: 18.648 ms PASS chk=1e3b839de4b2813f
+rust  -default ntt gpu n=2^22: 0.696 ms PASS chk=1e3b839de4b2813f
+rust-checked ntt cpu n=2^22: 35.254 ms PASS chk=1e3b839de4b2813f
+rust-checked ntt gpu n=2^22: 0.703 ms PASS chk=1e3b839de4b2813f
+rust-u128-mul ntt cpu n=2^22: 16.091 ms PASS chk=1e3b839de4b2813f
+rust-u128-mul ntt gpu n=2^22: 0.692 ms PASS chk=1e3b839de4b2813f
+== ntt 2^24
+rust  -default ntt cpu n=2^24: 244.944 ms PASS chk=5b5782b907d6cb19
+rust  -default ntt gpu n=2^24: 15.052 ms PASS chk=5b5782b907d6cb19
+rust-checked ntt cpu n=2^24: 248.298 ms PASS chk=5b5782b907d6cb19
+rust-checked ntt gpu n=2^24: 15.131 ms PASS chk=5b5782b907d6cb19
+rust-u128-mul ntt cpu n=2^24: 227.549 ms PASS chk=5b5782b907d6cb19
+rust-u128-mul ntt gpu n=2^24: 14.890 ms PASS chk=5b5782b907d6cb19
+== merkle 2^16
+rust  -default merkle cpu n=2^16: 27.407 ms PASS chk=2479cf9bf430035f
+rust  -default merkle gpu n=2^16: 2.694 ms PASS chk=2479cf9bf430035f
+rust-checked merkle cpu n=2^16: 27.631 ms PASS chk=2479cf9bf430035f
+rust-checked merkle gpu n=2^16: 2.682 ms PASS chk=2479cf9bf430035f
+rust-u128-mul merkle cpu n=2^16: 11.049 ms PASS chk=2479cf9bf430035f
+rust-u128-mul merkle gpu n=2^16: 1.827 ms PASS chk=2479cf9bf430035f
+== merkle 2^18
+rust  -default merkle cpu n=2^18: 110.491 ms PASS chk=a543051c578c4bbf
+rust  -default merkle gpu n=2^18: 5.016 ms PASS chk=a543051c578c4bbf
+rust-checked merkle cpu n=2^18: 110.442 ms PASS chk=a543051c578c4bbf
+rust-checked merkle gpu n=2^18: 5.027 ms PASS chk=a543051c578c4bbf
+rust-u128-mul merkle cpu n=2^18: 43.823 ms PASS chk=a543051c578c4bbf
+rust-u128-mul merkle gpu n=2^18: 2.912 ms PASS chk=a543051c578c4bbf
+== inner 2^24
+rust  -default inner cpu n=2^24: 6.258 ms PASS chk=5cf578ab0c7d2a73
+rust  -default inner gpu n=2^24: 3.615 ms PASS chk=5cf578ab0c7d2a73
+rust  -default g64 inner gpu n=2^24: 0.318 ms PASS chk=5cf578ab0c7d2a73
+rust-checked inner cpu n=2^24: 6.792 ms PASS chk=5cf578ab0c7d2a73
+rust-checked inner gpu n=2^24: 3.611 ms PASS chk=5cf578ab0c7d2a73
+rust-checked g64 inner gpu n=2^24: 0.319 ms PASS chk=5cf578ab0c7d2a73
+rust-u128-mul inner cpu n=2^24: 3.594 ms PASS chk=5cf578ab0c7d2a73
+rust-u128-mul inner gpu n=2^24: 3.587 ms PASS chk=5cf578ab0c7d2a73
+rust-u128-mul g64 inner gpu n=2^24: 0.317 ms PASS chk=5cf578ab0c7d2a73
+== inner 2^25
+rust  -default inner cpu n=2^25: 11.011 ms PASS chk=6678daeebd4b0284
+rust  -default inner gpu n=2^25: 7.234 ms PASS chk=6678daeebd4b0284
+rust  -default g64 inner gpu n=2^25: 0.607 ms PASS chk=6678daeebd4b0284
+rust-checked inner cpu n=2^25: 9.002 ms PASS chk=6678daeebd4b0284
+rust-checked inner gpu n=2^25: 7.211 ms PASS chk=6678daeebd4b0284
+rust-checked g64 inner gpu n=2^25: 0.610 ms PASS chk=6678daeebd4b0284
+rust-u128-mul inner cpu n=2^25: 7.956 ms PASS chk=6678daeebd4b0284
+rust-u128-mul inner gpu n=2^25: 7.167 ms PASS chk=6678daeebd4b0284
+rust-u128-mul g64 inner gpu n=2^25: 0.605 ms PASS chk=6678daeebd4b0284

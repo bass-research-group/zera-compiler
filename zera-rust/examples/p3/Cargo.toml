@@ -1,0 +1,17 @@
+[package]
+name = "zera-p3"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "p3-bench"
+path = "src/main.rs"
+
+[dependencies]
+zera = { path = "../../crates/zera" }
+p3-goldilocks = "0.2"
+p3-field = "0.2"
+
+[lints]
+workspace = true

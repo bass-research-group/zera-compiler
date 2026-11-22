@@ -1,0 +1,54 @@
+host nezha NVIDIA GeForce RTX 5080 2026-11-21T20:15:03-05:00
+== ntt 2^20
+rust-serial ntt serial n=2^20: 49.138 ms PASS chk=3d8bb4023fa0031f
+rust-zera   ntt cpu n=2^20: 3.450 ms PASS chk=3d8bb4023fa0031f
+cxx-zera    ntt cpu n=2^20: 5.404 ms PASS chk=3d8bb4023fa0031f
+rust-zera   ntt gpu n=2^20: 0.241 ms PASS chk=3d8bb4023fa0031f
+cxx-zera    ntt gpu n=2^20: 0.239 ms PASS chk=3d8bb4023fa0031f
+== ntt 2^22
+rust-serial ntt serial n=2^22: 340.887 ms PASS chk=1e3b839de4b2813f
+rust-zera   ntt cpu n=2^22: 52.668 ms PASS chk=1e3b839de4b2813f
+cxx-zera    ntt cpu n=2^22: 40.764 ms PASS chk=1e3b839de4b2813f
+rust-zera   ntt gpu n=2^22: 0.698 ms PASS chk=1e3b839de4b2813f
+cxx-zera    ntt gpu n=2^22: 0.695 ms PASS chk=1e3b839de4b2813f
+== ntt 2^24
+rust-serial ntt serial n=2^24: 1777.125 ms PASS chk=5b5782b907d6cb19
+rust-zera   ntt cpu n=2^24: 243.897 ms PASS chk=5b5782b907d6cb19
+cxx-zera    ntt cpu n=2^24: 250.454 ms PASS chk=5b5782b907d6cb19
+rust-zera   ntt gpu n=2^24: 14.935 ms PASS chk=5b5782b907d6cb19
+cxx-zera    ntt gpu n=2^24: 14.945 ms PASS chk=5b5782b907d6cb19
+== merkle 2^14
+rust-serial merkle serial n=2^14: 94.730 ms PASS chk=db439c6464007f4e
+rust-zera   merkle cpu n=2^14: 10.034 ms PASS chk=db439c6464007f4e
+cxx-zera    merkle cpu n=2^14: 6.930 ms PASS chk=db439c6464007f4e
+rust-zera   merkle gpu n=2^14: 2.010 ms PASS chk=db439c6464007f4e
+cxx-zera    merkle gpu n=2^14: 2.805 ms PASS chk=db439c6464007f4e
+== merkle 2^16
+rust-serial merkle serial n=2^16: 378.741 ms PASS chk=2479cf9bf430035f
+rust-zera   merkle cpu n=2^16: 27.385 ms PASS chk=2479cf9bf430035f
+cxx-zera    merkle cpu n=2^16: 27.089 ms PASS chk=2479cf9bf430035f
+rust-zera   merkle gpu n=2^16: 2.777 ms PASS chk=2479cf9bf430035f
+cxx-zera    merkle gpu n=2^16: 3.596 ms PASS chk=2479cf9bf430035f
+== merkle 2^18
+rust-zera   merkle cpu n=2^18: 118.484 ms PASS chk=a543051c578c4bbf
+cxx-zera    merkle cpu n=2^18: 107.931 ms PASS chk=a543051c578c4bbf
+rust-zera   merkle gpu n=2^18: 5.103 ms PASS chk=a543051c578c4bbf
+cxx-zera    merkle gpu n=2^18: 6.050 ms PASS chk=a543051c578c4bbf
+== inner 2^22
+rust-serial inner serial n=2^22: 9.468 ms PASS chk=64a55e684d70bc44
+rust-zera   inner cpu n=2^22: 0.946 ms PASS chk=64a55e684d70bc44
+cxx-zera    inner cpu n=2^22: 1.031 ms PASS chk=64a55e684d70bc44
+rust-zera   inner gpu n=2^22: 0.914 ms PASS chk=64a55e684d70bc44
+cxx-zera    inner gpu n=2^22: 0.913 ms PASS chk=64a55e684d70bc44
+== inner 2^24
+rust-serial inner serial n=2^24: 37.702 ms PASS chk=5cf578ab0c7d2a73
+rust-zera   inner cpu n=2^24: 6.750 ms PASS chk=5cf578ab0c7d2a73
+cxx-zera    inner cpu n=2^24: 6.998 ms PASS chk=5cf578ab0c7d2a73
+rust-zera   inner gpu n=2^24: 3.615 ms PASS chk=5cf578ab0c7d2a73
+cxx-zera    inner gpu n=2^24: 3.616 ms PASS chk=5cf578ab0c7d2a73
+== inner 2^25
+rust-serial inner serial n=2^25: 186.060 ms PASS chk=6678daeebd4b0284
+rust-zera   inner cpu n=2^25: 10.996 ms PASS chk=6678daeebd4b0284
+cxx-zera    inner cpu n=2^25: 10.992 ms PASS chk=6678daeebd4b0284
+rust-zera   inner gpu n=2^25: 7.225 ms PASS chk=6678daeebd4b0284
+cxx-zera    inner gpu n=2^25: 7.225 ms PASS chk=6678daeebd4b0284
