@@ -654,16 +654,16 @@ static Attr *handleHLSLLoopHintAttr(Sema &S, Stmt *St, const ParsedAttr &A,
 
 static Attr *handleTapirTargetAttr(Sema &S, Stmt *St, const ParsedAttr &A,
                                    SourceRange Range) {
-  StringRef targetStr;
-  SourceLocation argLoc;
-  if (!S.checkStringLiteralArgumentAttr(A, 0, targetStr, &argLoc)) {
-    S.Diag(A.getLoc(), diag::err_tapir_target_unknown);
+  StringRef TargetName;
+  SourceLocation ArgLoc;
+  if (!S.checkStringLiteralArgumentAttr(A, 0, TargetName, &ArgLoc) ||
+      A.isArgIdent(0))
     return nullptr;
-  }
 
+  StringRef Scope = A.getScopeName()->getName();
   TapirTargetAttr::TapirTargetAttrTy tapirTK;
-  if (!TapirTargetAttr::ConvertStrToTapirTargetAttrTy(targetStr, tapirTK)) {
-    S.Diag(A.getLoc(), diag::err_tapir_target_unknown) << targetStr << argLoc;
+  if (!TapirTargetAttr::ConvertStrToTapirTargetAttrTy(TargetName, tapirTK)) {
+    S.Diag(ArgLoc, diag::err_tapir_target_unknown) << Scope << TargetName;
     return nullptr;
   }
 
@@ -713,7 +713,7 @@ static Attr *handleTapirTargetAttr(Sema &S, Stmt *St, const ParsedAttr &A,
     }
   }
 
-  S.Diag(A.getLoc(), diag::err_tapir_target_attr_unsupported_stmt);
+  S.Diag(A.getLoc(), diag::err_tapir_target_attr_unsupported_stmt) << Scope;
   return nullptr;
 }
 
@@ -774,7 +774,8 @@ static Attr *handleTapirDeferredSyncAttr(Sema &S, Stmt *St,
   if (isa<CilkForStmt, CilkForRangeStmt>(St)) {
     return ::new (S.Context) TapirDeferredSyncAttr(S.Context, A);
   }
-  S.Diag(A.getLoc(), diag::err_tapir_target_attr_unsupported_stmt);
+  S.Diag(A.getLoc(), diag::err_tapir_target_attr_unsupported_stmt)
+      << A.getScopeName()->getName();
   return nullptr;
 }
 
@@ -791,7 +792,8 @@ static Attr *handleTapirGrainSizeAttr(Sema &S, Stmt *St, const ParsedAttr &A) {
   if (isa<CilkForStmt, CilkForRangeStmt>(St))
     return S.BuildTapirGrainSizeAttr(A, A.getArgAsExpr(0));
 
-  S.Diag(A.getLoc(), diag::err_tapir_target_attr_unsupported_stmt);
+  S.Diag(A.getLoc(), diag::err_tapir_target_attr_unsupported_stmt)
+      << A.getScopeName()->getName();
   return nullptr;
 }
 

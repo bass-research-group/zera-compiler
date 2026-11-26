@@ -4110,7 +4110,7 @@ def InitSeg : Attr {
 }
 
 def TapirTarget : StmtAttr {
-  let Spellings = [CXX11<"tapir","target">];
+  let Spellings = [CXX11<"tapir", "target">, CXX11<"zera", "target">];
 
   // FIXME KITSUNE: The target attribute is currently set to be valid on all
   // statements because of the need to add this to Kokkos. We should either:
@@ -4127,9 +4127,9 @@ def TapirTarget : StmtAttr {
                              ErrorDiag, "'parallel' statements">;
   let Args = [
     EnumArgument<"TapirTargetAttrType", "TapirTargetAttrTy", /*is_string=*/ true,
-                 ["none", "serial", "cuda", "hip", "opencilk", "openmp",
+                 ["none", "serial", "cuda", "gpu", "hip", "opencilk", "openmp",
                   "qthreads", "realm"],
-                 ["None", "Serial", "Cuda", "Hip", "OpenCilk", "OpenMP",
+                 ["None", "Serial", "Cuda", "Cuda", "Hip", "OpenCilk", "OpenMP",
                   "Qthreads", "Realm"],
                  0>
   ];
@@ -4137,14 +4137,16 @@ def TapirTarget : StmtAttr {
 }
 
 def TapirDeferredSync : StmtAttr {
-  let Spellings = [CXX11<"tapir","deferred_sync">];
+  let Spellings = [CXX11<"tapir", "deferred_sync">,
+                   CXX11<"zera", "deferred_sync">];
   let Subjects = SubjectList<[CilkForStmt, CilkForRangeStmt], ErrorDiag, "'parallel for' statements">;
   let Args = [];
   let Documentation = [TapirDeferredSyncDocs];
 }
 
 def TapirGrainSize : StmtAttr {
-  let Spellings = [CXX11<"tapir","grain_size">];
+  let Spellings = [CXX11<"tapir", "grain_size">,
+                   CXX11<"zera", "grain_size">];
   let Subjects = SubjectList<[CilkForStmt, CilkForRangeStmt], ErrorDiag, "'parallel for' statements">;
   let Args = [ExprArgument<"GrainSize">];
   let Documentation = [TapirGrainSizeDocs];
