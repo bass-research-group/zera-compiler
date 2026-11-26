@@ -1,4 +1,4 @@
-# Clang 19 artifact checkout
+# Zera compiler artifact
 
 The Kitsune root builds Clang 19 with OpenCilk language support, the CPU and CUDA lowering passes, and their runtimes. Shockwave uses the native `clang++ -fzera` driver for mixed CPU and CUDA code. It compiles unannotated parallel loops for the CPU and outlines loops marked `[[zera::target("gpu")]]` for the GPU. The driver finds the ABI bitcode, allocation support and runtimes in its resource directory. Standalone CPU Cilk uses `-fopencilk`, and the tiled CUDA NTT uses `-ftapir=cuda`.
 
@@ -6,12 +6,24 @@ Kitsune leaves the preferred location of shared CUDA allocations unset. It initi
 
 ## Source revisions
 
+The measured compiler source is `fd534b8fc8dcaabc3c2cf04ebe9ffefdf4b347a2`.
+It includes the native `-fzera` driver and the paper spellings in `<zera.h>`.
+From the supplied checkout, create a clean worktree at that revision.
+The repository's artifact branch is [stage4/native-driver](https://github.com/ma-chengyuan/kitsune/tree/stage4/native-driver).
+
+```bash
+git worktree add --detach ../zera-compiler-clean fd534b8fc8dcaabc3c2cf04ebe9ffefdf4b347a2
+cd ../zera-compiler-clean
+git rev-parse HEAD
+```
+
 | Component | Source |
 | --- | --- |
 | Kitsune | Mario's `85ae825fa669`, three commits beyond `049800bad40e` |
 | CUDA lowering | Recovered block-shared allocation lowering and the optional per-thread atomic reduction ablation |
 | OpenCilk language port | [Reference frontend and runtime revisions](OPENCILK.md) |
-| Kitsune Cheetah | `be3a3e74d391`, fetched by Kitsune's build |
+| Kitsune Cheetah | `be3a3e74d391913d6b58e60f2e65e48f084703c9` from `neboat/cheetah-1` |
+| kitrt dependencies | parallel-hashmap `v2.0.0` and Boost `1.88.0` |
 
 This branch descends from the Kitsune integration through `85ae825fa669`.
 It carries the recovered CUDA lowering from `4002d71d3b05` and
@@ -23,21 +35,122 @@ reference at `fc6a58b8d18c`, including its reducer-template fix and Cilk
 characterization suite. The original Kitsune loop and spawn syntax remains
 available alongside the OpenCilk constructs.
 
-## Build and smoke tests
+## Prerequisites
 
-On x86-64 Linux the build needs CMake, Ninja, a host Clang and CUDA. Run from the Kitsune checkout root.
+- Use x86-64 Linux with Git, Bash, Python 3, CMake, Ninja, a host `clang` and
+  `clang++`, a C/C++ development toolchain with libstdc++ headers, and a host
+  linker. The artifact was built on Ubuntu 24.04 with Clang 18, CMake 3.28,
+  and Ninja 1.11. Set `LLVM_USE_LINKER=lld` if LLD is installed and on `PATH`,
+  or set it to the absolute path of the host linker to use.
+- Install the CUDA 12.9 toolkit with `nvcc`, `ptxas`, `fatbinary`, `libdevice`,
+  the CUDA headers, `libcudart`, and `libnvptxcompiler_static`. The link-time
+  driver library `libcuda.so` must be available to the host linker. The GPU
+  smokes and Shockwave proofs require a CUDA-capable NVIDIA GPU and compatible
+  NVIDIA driver. The evaluation used an RTX 5080 with driver `595.71.05`.
+- The build fetches Cheetah and the kitrt dependencies from GitHub as it builds
+  the runtimes. Allow HTTPS access to GitHub and its archive and release asset
+  hosts. The versions and the Boost archive checksum are in the CMake files.
+  [Cheetah pin](../kitsune/CMakeLists.txt) · [kitrt dependency pins](../kitsune/runtime/CMakeLists.txt)
 
-```sh
+## Build and install
+
+Run these commands from the clean compiler checkout in Bash. Set `CUDA_HOME`
+to the CUDA 12.9 installation on your machine. The host compiler names below
+are from Ubuntu 24.04. The build creates Clang, the
+CPU and CUDA runtimes, and the LLVM tools from this source tree.
+
+```bash
 unset OPENCILK_SOURCE OPENCILK_PATH
+export CC=clang-18 CXX=clang++-18
 export CUDA_HOME=/usr/local/cuda-12.9
-export KITSUNE_PATH="$PWD/build/kitsune"
+export BUILD_DIR="$PWD/build"
+export KITSUNE_BUILD="$BUILD_DIR/kitsune"
+export ZERA_PREFIX="$BUILD_DIR/install"
+export CMAKE_BUILD_PARALLEL_LEVEL=4
+export KITSUNE_PATH="$KITSUNE_BUILD"
 cilk-kitsune/build-artifact.sh
-cilk-kitsune/smoke-artifact.sh
+cmake --build "$KITSUNE_BUILD"
+cmake --install "$KITSUNE_BUILD" --prefix "$ZERA_PREFIX"
+"$ZERA_PREFIX/bin/clang++" --version
+"$ZERA_PREFIX/bin/clang++" -print-resource-dir
 ```
 
-`BUILD_DIR` defaults to the checkout's `build/` directory and `KITSUNE_PATH` defaults to `$BUILD_DIR/kitsune`. The smoke script uses the compiler in this prefix. The retained `ock++` launcher and its optional `OPENCILK_PATH` override support comparisons with the staged reference. `CMAKE_BUILD_PARALLEL_LEVEL` controls build parallelism and `LLVM_USE_LINKER` selects the host linker. The first build fetches Kitsune's pinned Cheetah and runtime dependencies.
+The script builds the targets needed to use the compiler from `KITSUNE_BUILD`.
+The subsequent full build prepares the additional files installed by CMake.
+Keep the source, build directory, and install prefix writable by your user.
+Use `ZERA_PREFIX` when passing the installed compiler to Shockwave. For the
+staged two-compiler reference and `ock++` launcher, see the [external OpenCilk
+guide](OPENCILK.md).
 
-Use `clang++ -O2 -fzera` to compile and link a mixed program. For separate compilation, pass `-fzera` on both the compile and final link commands. Set `--cuda-path=/path/to/cuda` to select a relocated copy of the CUDA toolkit version used to build the compiler and `--cuabi-arch=sm_80` to select the GPU code target. The driver embeds PTX for use on compatible newer GPUs. The mixed pipeline supports `-O1`, `-O2` and `-O3`; it defaults to `-O1`.
+## Smoke tests
+
+Build and run the CPU Cilk reducer fixture with the installed compiler. It
+prints `Reducer smoke test passed` on success.
+
+```bash
+"$ZERA_PREFIX/bin/clang++" -std=c++17 -O2 -fopencilk \
+  cilk-kitsune/test_reducer_smoke.cpp -o "$BUILD_DIR/cpu-reducer"
+"$BUILD_DIR/cpu-reducer"
+```
+
+On a GPU machine, run the full smoke suite with the installed compiler.
+
+```bash
+KITSUNE_PATH="$ZERA_PREFIX" cilk-kitsune/smoke-artifact.sh
+```
+
+The suite checks mixed source and object links, CPU and GPU reducers, CPU
+exception handling, nested CPU/GPU work, tile allocation, transpose, scan, and
+CUDA managed allocations from linked C++ code. It verifies a named CUDA kernel
+launch in each GPU program’s log and saves intermediate IR, logs, and
+executables under `$BUILD_DIR/smoke/`. GPU tests use `sm_80` with embedded PTX
+by default. Set `CUDA_ARCH` to override the target.
+
+On machines with two CUDA toolkits whose runtime libraries have different
+major versions, the following check verifies the selected CUDA dependency even
+when the second toolkit comes first on the project's library search path. Pass
+the toolkit used to build the compiler first.
+
+```bash
+cilk-kitsune/smoke-cuda-selection.sh "$ZERA_PREFIX/bin/clang++" "$CUDA_HOME" /usr/local/cuda-13.0
+```
+
+### Optional batched NTT fixture
+
+Use the supplied `zera-paper-benchmarks` checkout at
+`224660e8e24d125d5f0f80c6a0e8c616f8f1bc7c`. Its upstream repository,
+`MMRROOO/zera-icicle-benchmarks-pub`, requires repository access. Set
+`ZERA_BENCHMARKS` to the absolute path to the supplied checkout. The Icicle
+headers come from the public `ingonyama-zk/icicle-snark` repository at
+`bf00385db19087a8a3f6d754b43b006254b1b465`. Prepare them in a new directory
+and apply the bundled evaluation patch.
+
+```bash
+export ZERA_BENCHMARKS=/absolute/path/to/zera-paper-benchmarks
+test "$(git -C "$ZERA_BENCHMARKS" rev-parse HEAD)" = 224660e8e24d125d5f0f80c6a0e8c616f8f1bc7c
+icicle_source="$BUILD_DIR/icicle-snark"
+git init "$icicle_source"
+git -C "$icicle_source" fetch --depth 1 https://github.com/ingonyama-zk/icicle-snark.git \
+  bf00385db19087a8a3f6d754b43b006254b1b465
+git -C "$icicle_source" switch --detach FETCH_HEAD
+git -C "$icicle_source" apply "$PWD/cilk-kitsune/icicle-snark-bf00385-headers.patch"
+KITSUNE_PATH="$ZERA_PREFIX" ICICLE_INCLUDE="$icicle_source/icicle/include" \
+  cilk-kitsune/smoke-artifact.sh
+```
+
+The added checks run two BN254 transforms each at sizes `2^12` and `2^21`.
+The larger size selects the tiled implementation. The script verifies the
+reported comparison result and kernel launches. Shockwave builds and Table XI
+measurements use their own dependencies.
+
+## Compile with Zera
+
+Use `clang++ -O2 -fzera` to compile and link a mixed program. For separate
+compilation, pass `-fzera` on both the compile and final link commands. Set
+`--cuda-path=/path/to/cuda` to select a relocated copy of the CUDA toolkit
+version used to build the compiler and `--cuabi-arch=sm_80` to select the GPU
+code target. The driver embeds PTX for use on compatible newer GPUs. The mixed
+pipeline supports `-O1`, `-O2` and `-O3`, with `-O1` as the default.
 
 Include `<zera.h>` to use the loop and reducer spellings from Listing 1 of the paper.
 
@@ -64,24 +177,6 @@ For Listing 2, `T *sh = tile_alloc<T>(count)` obtains raw storage shared by the 
 
 Use `clang++ -fopencilk` for a native CPU Cilk executable and add `-static` for a static link. The legacy `-fcilkplus` spelling supports parsing and Tapir IR emission. For native code with that spelling, select a lowering target explicitly, such as `-ftapir=opencilk` or `-ftapir=serial`.
 
-The smoke script checks CPU and GPU reductions against a serial reference, checks CUDA lowering and execution, and exercises a GPU loop inside a CPU Cilk loop. It also checks that a linked C++ shared library obtains CUDA managed memory from `new[]` when the executable uses `--exclude-libs,ALL`. It writes intermediate IR, logs and executables under `$BUILD_DIR/smoke/`. GPU tests use `sm_80` with embedded PTX by default. Set `CUDA_ARCH` to override the target.
-
-On machines with two CUDA toolkits whose runtime libraries have different major versions, the following check verifies the executable's CUDA dependency even when the second toolkit comes first on the project's library search path. Pass the toolkit used to build the compiler first.
-
-```sh
-cilk-kitsune/smoke-cuda-selection.sh "$KITSUNE_PATH/bin/clang++" "$CUDA_HOME" /usr/local/cuda-13.0
-```
-
-For the batched NTT, use the paper benchmark checkout at `224660e8e24d`. In a clean checkout of `ingonyama-zk/icicle-snark` at `bf00385db190`, apply `cilk-kitsune/icicle-snark-bf00385-headers.patch` from this repository. It preserves the three modified Icicle headers used in the evaluation environment. Then run
-
-```sh
-ZERA_BENCHMARKS=/absolute/path/to/zera-paper-benchmarks \
-ICICLE_INCLUDE=/absolute/path/to/icicle-snark/icicle/include \
-cilk-kitsune/smoke-artifact.sh
-```
-
-This also checks two BN254 transforms each at sizes `2^12` and `2^21`. The larger size selects the tiled implementation. The script checks the benchmark's reported comparison result because the benchmark can return zero on a mismatch.
-
 ## Regression and parity checks
 
 Run the following from the Kitsune repository root after building the artifact.
@@ -89,28 +184,45 @@ The Tapir suite runs on the host. The CUDA lowering tests use NVPTX and
 the configured CUDA toolkit to inspect host IR, device IR and PTX. The launch
 cache CTest uses a stub CUDA driver. These suites can run without a GPU.
 
-```sh
-cmake --build "$KITSUNE_PATH" --target kitsune-test-depends FileCheck count not llvm-config llc llvm-as llvm-dis
-"$KITSUNE_PATH/bin/llvm-lit" -sv clang/test/Cilk
-"$KITSUNE_PATH/bin/llvm-lit" -sv llvm/test/Transforms/Tapir
-cmake --build "$KITSUNE_PATH" --target check-kitsune check-kitrt
+```bash
+cmake --build "$KITSUNE_BUILD" --target \
+  kitsune-test-depends FileCheck count not llvm-config llc llvm-as llvm-dis
+"$KITSUNE_BUILD/bin/llvm-lit" -sv \
+  "$KITSUNE_BUILD/tools/clang/test/Cilk" \
+  "$KITSUNE_BUILD/tools/clang/test/Driver/zera.cpp" \
+  "$KITSUNE_BUILD/test/Transforms/Tapir"
+cmake --build "$KITSUNE_BUILD" --target check-kitsune check-kitrt
 ```
 
-On the RTX 5080, run the smoke script above with both NTT dependencies set.
-It exercises separate compilation and a source-plus-object link. It checks
-CPU exception and reducer cleanup at `-O0` and `-O2`, a CPU-to-GPU reducer
-across the implicit sync, fused, unfused and naive-atomic GPU reductions, a
-4,097-element CPU and GPU prefix scan, and the CUDA launch in the nested and
-debug-info transpose fixtures. Lowered IR and runtime launch logs are saved
-in the run directory. The cache test can also run under [ThreadSanitizer](../kitsune/runtime/cuda/README.md#launch-cache-test).
+The cache test can also run under
+[ThreadSanitizer](../kitsune/runtime/cuda/README.md#launch-cache-test).
 
-Build Shockwave's per-row prover using the `artifact-zera` preset from the matching Shockwave checkout. Set the compiler to the absolute path under the installed prefix or the compiler build directory. From the Shockwave checkout run
+For a compiler release, run the full Clang and LLVM suites as well. Install
+`psutil` for the Python used by `llvm-lit` to enable per-test timeouts.
+Keep temporary files on the build volume.
 
-```sh
-cmake --preset artifact-zera -DCMAKE_CXX_COMPILER="$KITSUNE_PATH/bin/clang++"
-cmake --build build_zera --target cu-zksnark
-SPARTAN_N=21 CILK_NWORKERS=8 build_zera/cu-zksnark test "Spartan proof"
+```bash
+mkdir -p "$BUILD_DIR/lit-tmp"
+cmake --build "$KITSUNE_BUILD" --target clang-test-depends llvm-test-depends
+TMPDIR="$BUILD_DIR/lit-tmp" "$KITSUNE_BUILD/bin/llvm-lit" -q -j8 --timeout=200 \
+  -o "$BUILD_DIR/clang-llvm-results.json" "$PWD/clang/test" "$PWD/llvm/test"
 ```
+
+The pinned compiler on the RTX 5080 host recorded 67,053 passes, 93 expected
+failures, 31,489 unsupported cases and zero unexpected failures. The enabled
+targets and installed tools affect test discovery on other hosts.
+
+## Shockwave and Table XI
+
+Keep `ZERA_PREFIX` set to the absolute path of the installed compiler prefix.
+The Shockwave artifact checkout at `1b7de0f8de37a32320de9a38aaf254f3ec856056`
+contains `benchmarks/ARTIFACT.md` and the timing runner. Its instructions
+build the pinned prover source at `f2f455642bbbed4bdc63968c8863bc8058c2f0b4`
+with the `artifact-zera` preset. They include the RTX 5080 host and OS specs,
+all four Table XI reference means and samples, and the Figure 5 and 8 controls.
+[Shockwave reproduction guide](https://github.com/ma-chengyuan/zksnarks/blob/1b7de0f8de37a32320de9a38aaf254f3ec856056/benchmarks/ARTIFACT.md)
+
+### Compare compiler builds
 
 Keep the builds' runtime libraries separate when comparing changes to kitrt.
 On the idle RTX 5080 run
@@ -130,4 +242,5 @@ directory with e.g. `--sizes 18 19`. Use `--reference-library-path` and
 path for the comparison. Check the recorded library paths before attributing a
 timing difference to the compiler.
 
-The hardware smokes require a named CUDA kernel launch in each GPU program’s runtime log. The Shockwave timing harness verifies a separate untimed proof with launch tracing for each binary before its warmups and timed pairs.
+The timing harness verifies a separate untimed proof with launch tracing for
+each binary before its warmups and timed pairs.
