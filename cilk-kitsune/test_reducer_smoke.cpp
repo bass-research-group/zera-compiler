@@ -1,4 +1,14 @@
+#ifdef ZERA_SMOKE_PAPER
+#include <zera.h>
+#define SMOKE_FOR parallel_for
+#define SMOKE_REDUCER par_reducer
+#define SMOKE_GPU [[zera::target("gpu")]]
+#else
 #include <cilk/cilk.h>
+#define SMOKE_FOR cilk_for
+#define SMOKE_REDUCER cilk_reducer
+#define SMOKE_GPU [[tapir::target("cuda")]]
+#endif
 #include <cstdint>
 #include <cstdio>
 
@@ -22,16 +32,16 @@ static void merge_pair(void *left, void *right) {
 
 static bool check(Word n) {
   Word initial_total = 19;
-  Word cilk_reducer(zero_word, add_word) total = initial_total;
-  Pair cilk_reducer(zero_pair, merge_pair) pair = {23, 31};
+  Word SMOKE_REDUCER(zero_word, add_word) total = initial_total;
+  Pair SMOKE_REDUCER(zero_pair, merge_pair) pair = {23, 31};
 #ifdef ZERA_SMOKE_CUDA
   // Carry the CPU reducer's value across the implicit sync into the GPU loop.
-  cilk_for (Word i = 0; i < n; ++i)
+  SMOKE_FOR (Word i = 0; i < n; ++i)
     total += 3;
   initial_total += 3 * n;
-  [[tapir::target("cuda")]]
+  SMOKE_GPU
 #endif
-  cilk_for (Word i = 0; i < n; ++i) {
+  SMOKE_FOR (Word i = 0; i < n; ++i) {
     total += (i << 36) + 1;
     pair.sum += i * i;
     pair.parity ^= (i + 1) * 0x9e3779b97f4a7c15ULL;

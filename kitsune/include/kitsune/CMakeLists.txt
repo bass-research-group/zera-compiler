@@ -26,6 +26,7 @@ function(copy_header_to_resource_dir src file)
 endfunction(copy_header_to_resource_dir)
 
 copy_header_to_resource_dir("${CMAKE_CURRENT_SOURCE_DIR}/kitsune.h" kitsune.h)
+copy_header_to_resource_dir("${CMAKE_CURRENT_SOURCE_DIR}/zera.h" zera.h)
 
 if(KITSUNE_OPENCILK_ENABLED)
   set(cilkscale_header "${KITSUNE_INCLUDE_DIR}/cilk/cilkscale.h")
@@ -49,6 +50,6 @@ install(DIRECTORY
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 
-install(FILES kitsune.h
+install(FILES kitsune.h zera.h
   DESTINATION "${CLANG_RESOURCE_SUBDIR}/include"
   COMPONENT "kitsune-resource-headers")

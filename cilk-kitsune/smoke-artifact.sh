@@ -88,14 +88,16 @@ build_gpu_smoke() {
 }
 
 for mode in fused unfused naive; do
-  flags=()
+  flags=(-std=c++17 -DZERA_SMOKE_CUDA)
   case "$mode" in
     unfused) flags+=(--cuabi-dont-fuse-reducers) ;;
     naive) flags+=(--cuabi-naive-atomics) ;;
   esac
-  build_gpu_smoke "$mode-reducer" -std=c++17 -DZERA_SMOKE_CUDA \
-    "${flags[@]}" "$here/test_reducer_smoke.cpp"
+  build_gpu_smoke "$mode-reducer" "${flags[@]}" "$here/test_reducer_smoke.cpp"
   run_gpu_smoke "$mode.log" "./$mode-reducer"
+  build_gpu_smoke "$mode-paper-reducer" "${flags[@]}" -DZERA_SMOKE_PAPER \
+    "$here/test_reducer_smoke.cpp"
+  run_gpu_smoke "$mode-paper.log" "./$mode-paper-reducer"
 done
 
 build_gpu_smoke nested -std=c++17 "$here/test_parsum_2d.cpp"
@@ -104,6 +106,15 @@ grep -Fq 'Sum of first 17 numbers: 3648 vs 3648' nested.log
 
 build_gpu_smoke transpose -g -std=c++17 "$here/test_transpose_smoke.cpp"
 run_gpu_smoke transpose.log ./transpose
+
+tile_source="$root/kitsune/test/cuda/zera-tile-alloc.cpp"
+"${mixed[@]}" -O2 -std=c++17 "$tile_source" -S -emit-llvm -o tile-alloc.ll
+grep -Eq 'call .*@__kitcuda_launch_kernel_nested\(' tile-alloc.ll
+"${mixed[@]}" -O2 -std=c++17 "$tile_source" "$here/test_tile_alloc_smoke.cpp" \
+  -o tile-alloc
+run_gpu_smoke tile-alloc.log ./tile-alloc
+grep -Eq "^kitcuda: nested kernel '_cuabi_kern_transform_[^']+' launch parameters:$" \
+  tile-alloc.log
 
 # Both translation units use the same CUDA kernel name. The debug build
 # derives the name from the source basename and line, so keep both aligned.

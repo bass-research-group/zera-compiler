@@ -1,6 +1,6 @@
 # Clang 19 artifact checkout
 
-The Kitsune root builds Clang 19 with OpenCilk language support, the CPU and CUDA lowering passes, and their runtimes. Shockwave uses the native `clang++ -fzera` driver for mixed CPU and CUDA code. It compiles unannotated Cilk loops for the CPU and outlines loops marked `[[tapir::target("cuda")]]` for the GPU. The driver finds the ABI bitcode, allocation support and runtimes in its resource directory. Standalone CPU Cilk uses `-fopencilk`, and the tiled CUDA NTT uses `-ftapir=cuda`.
+The Kitsune root builds Clang 19 with OpenCilk language support, the CPU and CUDA lowering passes, and their runtimes. Shockwave uses the native `clang++ -fzera` driver for mixed CPU and CUDA code. It compiles unannotated parallel loops for the CPU and outlines loops marked `[[zera::target("gpu")]]` for the GPU. The driver finds the ABI bitcode, allocation support and runtimes in its resource directory. Standalone CPU Cilk uses `-fopencilk`, and the tiled CUDA NTT uses `-ftapir=cuda`.
 
 Kitsune leaves the preferred location of shared CUDA allocations unset. It initially requests a GPU mapping for indirect access. When a GPU kernel directly uses a buffer with a dedicated allocation, the runtime clears its mapping hint and prefetches the buffer to the GPU. This lets CUDA migrate pages on later accesses by either processor. Small objects that share pool pages retain the mapping because neighboring objects can be in use on the CPU. The prefetch smoke test checks both allocation paths using CUDA's range attributes.
 
@@ -38,6 +38,29 @@ cilk-kitsune/smoke-artifact.sh
 `BUILD_DIR` defaults to the checkout's `build/` directory and `KITSUNE_PATH` defaults to `$BUILD_DIR/kitsune`. The smoke script uses the compiler in this prefix. The retained `ock++` launcher and its optional `OPENCILK_PATH` override support comparisons with the staged reference. `CMAKE_BUILD_PARALLEL_LEVEL` controls build parallelism and `LLVM_USE_LINKER` selects the host linker. The first build fetches Kitsune's pinned Cheetah and runtime dependencies.
 
 Use `clang++ -O2 -fzera` to compile and link a mixed program. For separate compilation, pass `-fzera` on both the compile and final link commands. Set `--cuda-path=/path/to/cuda` to select a relocated copy of the CUDA toolkit version used to build the compiler and `--cuabi-arch=sm_80` to select the GPU code target. The driver embeds PTX for use on compatible newer GPUs. The mixed pipeline supports `-O1`, `-O2` and `-O3`; it defaults to `-O1`.
+
+Include `<zera.h>` to use the loop and reducer spellings from Listing 1 of the paper.
+
+```cpp
+#include <zera.h>
+
+static void zero(void *p) { *static_cast<unsigned *>(p) = 0; }
+static void add(void *a, void *b) {
+  *static_cast<unsigned *>(a) += *static_cast<unsigned *>(b);
+}
+
+unsigned sum(const unsigned *values, int n) {
+  unsigned par_reducer(zero, add) total = 0;
+  [[zera::target("gpu")]]
+  parallel_for (int i = 0; i < n; ++i)
+    total += values[i];
+  return total;
+}
+```
+
+Existing source can keep `<cilk/cilk.h>`, `cilk_for`, `cilk_reducer` and `[[tapir::target("cuda")]]`. The attribute works without a header. Either namespace accepts both `"gpu"` and `"cuda"` for the CUDA backend.
+
+For Listing 2, `T *sh = tile_alloc<T>(count)` obtains raw storage shared by the threads in one CUDA block. Use it inside the GPU loop with a compile-time constant count and an element alignment of at most 16 bytes. The batched NTT implements the paper's `tile_copy` with inner parallel loops. A load assigns `sh[i] = xb[i * stride]` and a store assigns `xb[i * stride] = sh[i]`. The `par_scan` operation in Table III is implemented by the CPU and GPU scanner types in [the scan example](scan.cpp).
 
 Use `clang++ -fopencilk` for a native CPU Cilk executable and add `-static` for a static link. The legacy `-fcilkplus` spelling supports parsing and Tapir IR emission. For native code with that spelling, select a lowering target explicitly, such as `-ftapir=opencilk` or `-ftapir=serial`.
 
