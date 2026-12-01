@@ -8,13 +8,13 @@ Kitsune leaves the preferred location of shared CUDA allocations unset. It initi
 
 The measured compiler source is `fd534b8fc8dcaabc3c2cf04ebe9ffefdf4b347a2`.
 It includes the native `-fzera` driver and the paper spellings in `<zera.h>`.
-From the supplied checkout, create a clean worktree at that revision.
-The repository's artifact branch is [stage4/native-driver](https://github.com/ma-chengyuan/kitsune/tree/stage4/native-driver).
+The `artifact` branch includes the measured sources and their development history.
+Clone it for the build and smoke tests below. The paper artifact's lockfile pins
+an exact revision for evaluators.
 
 ```bash
-git worktree add --detach ../zera-compiler-clean fd534b8fc8dcaabc3c2cf04ebe9ffefdf4b347a2
-cd ../zera-compiler-clean
-git rev-parse HEAD
+git clone --branch artifact git@github.com:bass-research-group/zera-compiler.git
+cd zera-compiler
 ```
 
 | Component | Source |
@@ -29,6 +29,13 @@ This branch descends from the Kitsune integration through `85ae825fa669`.
 It carries the recovered CUDA lowering from `4002d71d3b05` and
 `e2da16cc57cb`. The 17 replayed root commits through `232b79483332` record
 their original revisions in `Source-commit` trailers.
+
+The publication merge `28e7cc18a9ce` keeps the native source tree. Its first
+parent is the native driver at `a1431410fb2a`. Its second parent is the original
+two-tree integration at `fc6a58b8d18c`, which makes the 17 replay sources, the
+original OpenCilk merge `f1e93f1b168f`, Cheetah and cilktools reachable by Git
+history. Its third parent is the group's initial repository commit. Kitsune's
+Clang 19 base already contained the upstream squash `447bb8c0e692`.
 
 The root Clang language port uses the OpenCilk subtree from the Stage 1
 reference at `fc6a58b8d18c`, including its reducer-template fix and Cilk
@@ -117,17 +124,13 @@ cilk-kitsune/smoke-cuda-selection.sh "$ZERA_PREFIX/bin/clang++" "$CUDA_HOME" /us
 
 ### Optional batched NTT fixture
 
-Use the supplied `zera-paper-benchmarks` checkout at
-`224660e8e24d125d5f0f80c6a0e8c616f8f1bc7c`. Its upstream repository,
-`MMRROOO/zera-icicle-benchmarks-pub`, requires repository access. Set
-`ZERA_BENCHMARKS` to the absolute path to the supplied checkout. The Icicle
-headers come from the public `ingonyama-zk/icicle-snark` repository at
-`bf00385db19087a8a3f6d754b43b006254b1b465`. Prepare them in a new directory
-and apply the bundled evaluation patch.
+The HPCA artifact vendors `ntt/zera_ntt_batched.cpp` and its headers under
+`zera-benchmarks/`. From the compiler checkout, point `ZERA_BENCHMARKS` at that
+directory. Fetch the public ICICLE headers at the revision used for the smoke
+suite and apply the bundled header patch.
 
 ```bash
-export ZERA_BENCHMARKS=/absolute/path/to/zera-paper-benchmarks
-test "$(git -C "$ZERA_BENCHMARKS" rev-parse HEAD)" = 224660e8e24d125d5f0f80c6a0e8c616f8f1bc7c
+export ZERA_BENCHMARKS=/absolute/path/to/zera-hpca27-artifact/zera-benchmarks
 icicle_source="$BUILD_DIR/icicle-snark"
 git init "$icicle_source"
 git -C "$icicle_source" fetch --depth 1 https://github.com/ingonyama-zk/icicle-snark.git \
@@ -215,12 +218,11 @@ targets and installed tools affect test discovery on other hosts.
 ## Shockwave and Table XI
 
 Keep `ZERA_PREFIX` set to the absolute path of the installed compiler prefix.
-The Shockwave artifact checkout at `1b7de0f8de37a32320de9a38aaf254f3ec856056`
-contains `benchmarks/ARTIFACT.md` and the timing runner. Its instructions
-build the pinned prover source at `f2f455642bbbed4bdc63968c8863bc8058c2f0b4`
-with the `artifact-zera` preset. They include the RTX 5080 host and OS specs,
-all four Table XI reference means and samples, and the Figure 5 and 8 controls.
-[Shockwave reproduction guide](https://github.com/ma-chengyuan/zksnarks/blob/1b7de0f8de37a32320de9a38aaf254f3ec856056/benchmarks/ARTIFACT.md)
+The HPCA artifact includes the C++ prover in `src/shockwave/`, the Table XI
+runner, reference samples, and the RTX 5080 host and OS specifications. From
+the artifact root, `./run_quick.sh tab_shockwave_gpus` runs a verified proof.
+`./run_all.sh tab_shockwave_gpus` runs the four-size sweep.
+[Shockwave reproduction guide](https://github.com/bass-research-group/zera-hpca27-artifact/blob/d5600e1db1db7ad0f193ff79a0ba7605d8a6454f/REPRODUCE-ALL.md#native-compiler-and-shockwave-table-xi)
 
 ### Compare compiler builds
 
