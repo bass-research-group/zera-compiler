@@ -248,6 +248,11 @@ cl::opt<bool> DontFuseReducers(
     cl::desc("Generate separate reduction trees for each reducer. "
              "(default=false)"));
 
+cl::opt<bool> UseNaiveAtomics(
+    "cuabi-naive-atomics", cl::init(false), cl::NotHidden,
+    cl::desc("Use naive per-thread atomic operations instead of hierarchical "
+             "warp/block reduction. (default=false)"));
+
 cl::opt<bool>
     EmbedPTXInFatbinaries("cuabi-embed-ptx", cl::init(false), cl::Hidden,
                           cl::desc("Embed intermediate PTX files in the "
@@ -1680,6 +1685,77 @@ void CudaLoop::fixReducersInKernel(Function *KernelF, Value *ThreadIdx,
   // Remove the existing terminator for now
   Exit->getTerminator()->eraseFromParent();
   Type *Int32Ty = Type::getInt32Ty(KernelF->getContext());
+
+  // Naive atomics: each thread does a CAS loop directly to global memory
+  // This is intentionally inefficient for ablation study comparison
+  if (UseNaiveAtomics) {
+    LLVM_DEBUG(dbgs() << "cuabi: using naive atomics for reduction\n");
+    for (auto [Ptr, Info] : ReducedVars) {
+      if (Info.Type->isIntegerTy()) {
+        // Simple CAS loop for each thread
+        Value *OldPtr = B.CreateAlloca(Info.Type);
+        Value *NewPtr = B.CreateAlloca(Info.Type);
+        BasicBlock *LoopBB = BasicBlock::Create(
+            KernelF->getContext(),
+            "naive_atomic_loop_" + Ptr->getName().str(), KernelF);
+        BasicBlock *DoneBB = BasicBlock::Create(
+            KernelF->getContext(),
+            "naive_atomic_done_" + Ptr->getName().str(), KernelF);
+        LoadInst *LoadedOldVal = B.CreateLoad(Info.Type, Ptr);
+        BasicBlock *PrevBlock = B.GetInsertBlock();
+        B.CreateBr(LoopBB);
+        B.SetInsertPoint(LoopBB);
+        {
+          PHINode *OldVal = B.CreatePHI(Info.Type, 2);
+          B.CreateStore(OldVal, OldPtr);
+          B.CreateStore(B.CreateLoad(Info.Type, Info.LocalPtr), NewPtr);
+          CallInst *MergeCall = B.CreateCall(Info.MergeFn, {NewPtr, OldPtr});
+          MergeCall->setDebugLoc(FirstAndLastLoc.second);
+          Value *CASResult = B.CreateAtomicCmpXchg(
+              Ptr, OldVal, B.CreateLoad(Info.Type, NewPtr),
+              MaybeAlign(Info.Size), AtomicOrdering::SequentiallyConsistent,
+              AtomicOrdering::SequentiallyConsistent);
+          Value *CASOldVal = B.CreateExtractValue(CASResult, 0);
+          Value *CASSuccess = B.CreateExtractValue(CASResult, 1);
+          OldVal->addIncoming(CASOldVal, LoopBB);
+          OldVal->addIncoming(LoadedOldVal, PrevBlock);
+          B.CreateCondBr(CASSuccess, DoneBB, LoopBB);
+        }
+        B.SetInsertPoint(DoneBB);
+      } else {
+        // Aggregate type: use mutex (same as hierarchical for large types)
+        Value *MutexPtr = B.CreateConstGEP1_32(
+            Int32Ty, Ptr, Info.Type->getArrayNumElements());
+        BasicBlock *LoopBB = BasicBlock::Create(
+            KernelF->getContext(),
+            "naive_atomic_mutex_loop_" + Ptr->getName().str(), KernelF);
+        BasicBlock *DoneBB = BasicBlock::Create(
+            KernelF->getContext(),
+            "naive_atomic_mutex_done_" + Ptr->getName().str(), KernelF);
+        B.CreateBr(LoopBB);
+        B.SetInsertPoint(LoopBB);
+        {
+          Value *CASResult = B.CreateAtomicCmpXchg(
+              MutexPtr, ConstantInt::get(Int32Ty, 0),
+              ConstantInt::get(Int32Ty, 1), MaybeAlign(4),
+              AtomicOrdering::SequentiallyConsistent,
+              AtomicOrdering::SequentiallyConsistent);
+          Value *CASSuccess = B.CreateExtractValue(CASResult, 1);
+          B.CreateCondBr(CASSuccess, DoneBB, LoopBB);
+        }
+        B.SetInsertPoint(DoneBB);
+        B.CreateIntrinsic(Intrinsic::nvvm_membar_gl, {}, {});
+        CallInst *MergeCall =
+            B.CreateCall(Info.MergeFn, {Ptr, Info.LocalPtr});
+        MergeCall->setDebugLoc(FirstAndLastLoc.second);
+        B.CreateIntrinsic(Intrinsic::nvvm_membar_gl, {}, {});
+        B.CreateStore(ConstantInt::get(Int32Ty, 0), MutexPtr);
+      }
+    }
+    B.CreateRetVoid();
+    return;
+  }
+
   Value *LaneIdx =
       B.CreateAnd(ThreadIdx, ConstantInt::get(Int32Ty, WarpSize - 1));
 
@@ -3521,7 +3597,58 @@ void fixFencesAndAtomics(Module &KernelModule) {
 
 } // namespace
 
+// --- Kitsune user shared-memory support ------------------------------------
+// Lower calls to the marker function `void *__kitcuda_block_shared(i64 nbytes)`
+// (declared extern in user code) into per-block CUDA *static* shared memory.
+// Each call becomes an addrspace(3) global (identical mechanism to the reducer
+// block arrays) whose generic-cast pointer replaces the call, so ordinary
+// loads/stores through it lower to ld.shared/st.shared. Because this is static
+// shared memory, the launch's dynamic-shared-bytes argument stays 0 and the
+// occupancy calculator (cuOccupancyMaxPotentialBlockSize) automatically folds
+// the per-block usage into the chosen block size. `nbytes` must be a
+// compile-time constant.
+static void lowerBlockSharedCalls(Module &KM) {
+  Function *F = KM.getFunction("__kitcuda_block_shared");
+  if (!F)
+    return;
+  LLVMContext &Ctx = KM.getContext();
+  Type *Int8Ty = Type::getInt8Ty(Ctx);
+  SmallVector<CallInst *, 8> Calls;
+  for (User *U : F->users())
+    if (auto *CI = dyn_cast<CallInst>(U))
+      Calls.push_back(CI);
+  unsigned Idx = 0;
+  for (CallInst *CI : Calls) {
+    auto *SizeC = dyn_cast<ConstantInt>(CI->getArgOperand(0));
+    if (!SizeC) {
+      Ctx.emitError("kitsune: __kitcuda_block_shared size must be a "
+                    "compile-time constant");
+      continue;
+    }
+    uint64_t NBytes = SizeC->getZExtValue();
+    if (NBytes == 0)
+      NBytes = 1;
+    ArrayType *ArrTy = ArrayType::get(Int8Ty, NBytes);
+    GlobalVariable *GV = new GlobalVariable(
+        KM, ArrTy, /*isConstant=*/false, GlobalValue::InternalLinkage,
+        UndefValue::get(ArrTy), "__kitcuda_smem." + Twine(Idx++), nullptr,
+        GlobalVariable::NotThreadLocal, /*AddressSpace=*/3);
+    GV->setAlignment(Align(16));
+    IRBuilder<> B(CI);
+    Value *P3 = B.CreateInBoundsGEP(ArrTy, GV, {B.getInt32(0), B.getInt32(0)});
+    Value *Gen = B.CreateAddrSpaceCast(P3, CI->getType());
+    CI->replaceAllUsesWith(Gen);
+    CI->eraseFromParent();
+  }
+  LLVM_DEBUG(dbgs() << "cuabi: lowered " << Idx
+                    << " __kitcuda_block_shared call(s) to shared memory\n");
+}
+
 CudaABIOutputFile CudaABI::generatePTX() {
+  // Lower Kitsune user shared-memory requests to static addrspace(3) globals
+  // before PTX generation.
+  lowerBlockSharedCalls(KernelModule);
+
   // Link in the Bitcode file
   if (UseKitCudaRuntimeBC) {
     SMDiagnostic SMD;
@@ -3861,17 +3988,15 @@ CudaABI::getLoopOutlineProcessor(const TapirLoopInfo *TL) {
     return nullptr;
   }
 
-  // Skip loops nested inside another Tapir loop (detected by detach in parent header).
-  Loop *ParentLoop = TheLoop->getParentLoop();
-  while (ParentLoop) {
-    BasicBlock *ParentHeader = ParentLoop->getHeader();
-    for (Instruction &I : *ParentHeader) {
-      if (isa<DetachInst>(&I)) {
-        LLVM_DEBUG(dbgs() << "cuabi: skipping outline of nested tapir loop\n");
-        return nullptr;
-      }
-    }
-    ParentLoop = ParentLoop->getParentLoop();
+  // The nearest parallel parent owns this loop only if it becomes a GPU
+  // kernel. A CPU outer loop needs an outlined kernel to launch for each task.
+  for (Loop *Parent = TheLoop->getParentLoop(); Parent;
+       Parent = Parent->getParentLoop()) {
+    if (!isa<DetachInst>(Parent->getHeader()->getTerminator()))
+      continue;
+    if (TapirLoopHints(Parent).getLoopTarget() == unsigned(TapirTargetID::Cuda))
+      return nullptr;
+    break;
   }
 
   // Skip thread-parallel inner loops (they stay inside the parent kernel).

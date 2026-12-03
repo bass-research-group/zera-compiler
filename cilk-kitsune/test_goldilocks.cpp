@@ -401,11 +401,14 @@ auto R1CSWitness::from_file(const std::filesystem::path &path,
     return witness;
 }
 
-auto main() -> int {
-    const auto r1cs = R1CS::from_file(
-        "/home/chengyuan/Projects/meng/gpu/circuits/sha256.r1cs");
-    const auto witness = R1CSWitness::from_file(
-        "/home/chengyuan/Projects/meng/gpu/circuits/sha256.wtns", r1cs);
+auto main(int argc, char **argv) -> int {
+    if (argc != 3) {
+        std::cerr << "Usage: " << argv[0] << " <r1cs-file> <witness-file>\n";
+        return 1;
+    }
+
+    const auto r1cs = R1CS::from_file(argv[1]);
+    const auto witness = R1CSWitness::from_file(argv[2], r1cs);
 
     const auto [Az, Bz, Cz] = compute_spmvs(r1cs, witness);
     for (size_t i = 0; i < r1cs.n_cons; i++) {

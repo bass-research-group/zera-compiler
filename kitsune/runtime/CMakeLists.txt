@@ -44,6 +44,10 @@ set(KITRT kitrt)
 
 add_library(${KITRT} SHARED ${KITRT_SRCS})
 set_property(TARGET ${KITRT} PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Link our Clang-generated ThinLTO objects with the matching Kitsune LLD.
+  target_link_options(${KITRT} PRIVATE "--ld-path=${LLVM_BINARY_DIR}/bin/ld.lld")
+endif()
 
 if (KITRT_ENABLE_DEBUG)
   target_compile_definitions(${KITRT} -D_KITRT_DEBUG_)
@@ -160,6 +164,11 @@ if (KITSUNE_CUDA_ENABLED)
   add_custom_target(kitcuda_bc_target ALL DEPENDS ${KITCUDA_BC_FILE})
   add_dependencies(${KITRT} kitcuda_bc_target)
   install(FILES ${KITCUDA_BC_FILE} DESTINATION ${CLANG_RESOURCE_SUBDIR}/lib)
+endif()
+
+if(KITSUNE_INCLUDE_TESTS AND KITSUNE_CUDA_ENABLED AND NOT CMAKE_CROSSCOMPILING)
+  enable_testing()
+  add_subdirectory(test)
 endif()
 
 # The KITSUNE_HIP_* variables are defined in ../CMakeLists.txt (i.e. in
