@@ -339,6 +339,12 @@ void TypeLocWriter::VisitComplexTypeLoc(ComplexTypeLoc TL) {
   addSourceLocation(TL.getNameLoc());
 }
 
+void TypeLocWriter::VisitHyperobjectTypeLoc(HyperobjectTypeLoc TL) {
+  addSourceLocation(TL.getHyperLoc());
+  Record.AddStmt(TL.getIdentityExpr());
+  Record.AddStmt(TL.getReduceExpr());
+}
+
 void TypeLocWriter::VisitPointerTypeLoc(PointerTypeLoc TL) {
   addSourceLocation(TL.getStarLoc());
 }

@@ -31,6 +31,7 @@
 #include "clang/AST/OpenACCClause.h"
 #include "clang/AST/OpenMPClause.h"
 #include "clang/AST/OperationKinds.h"
+#include "clang/AST/StmtCilk.h"
 #include "clang/AST/StmtVisitor.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticCategories.h"
@@ -933,6 +934,10 @@ bool CursorVisitor::VisitFieldDecl(FieldDecl *D) {
 bool CursorVisitor::VisitVarDecl(VarDecl *D) {
   if (VisitDeclaratorDecl(D))
     return true;
+  // The enclosing Cilk loop visits the initializer as written. This declaration
+  // holds the per-iteration value synthesized by Sema.
+  if (D->isSimpleCilkForLVDecl())
+    return false;
 
   if (Expr *Init = D->getInit())
     return Visit(MakeCXCursor(Init, StmtParent, TU, RegionOfInterest));
@@ -1745,6 +1750,15 @@ bool CursorVisitor::VisitMacroQualifiedTypeLoc(MacroQualifiedTypeLoc TL) {
   return Visit(TL.getInnerLoc());
 }
 
+bool CursorVisitor::VisitHyperobjectTypeLoc(HyperobjectTypeLoc TL) {
+  if (Visit(TL.getPointeeLoc()))
+    return true;
+  for (const Expr *Callback : {TL.getIdentityExpr(), TL.getReduceExpr()})
+    if (Callback && Visit(MakeCXCursor(Callback, StmtParent, TU, RegionOfInterest)))
+      return true;
+  return false;
+}
+
 bool CursorVisitor::VisitPointerTypeLoc(PointerTypeLoc TL) {
   return Visit(TL.getPointeeLoc());
 }
@@ -2141,6 +2155,8 @@ public:
   void VisitCXXUuidofExpr(const CXXUuidofExpr *E);
   void VisitCXXCatchStmt(const CXXCatchStmt *S);
   void VisitCXXForRangeStmt(const CXXForRangeStmt *S);
+  void VisitCilkForStmt(const CilkForStmt *S);
+  void VisitCilkForRangeStmt(const CilkForRangeStmt *S);
   void VisitDeclRefExpr(const DeclRefExpr *D);
   void VisitDeclStmt(const DeclStmt *S);
   void VisitDependentScopeDeclRefExpr(const DependentScopeDeclRefExpr *E);
@@ -2987,6 +3003,23 @@ void EnqueueVisitor::VisitCXXUuidofExpr(const CXXUuidofExpr *E) {
 void EnqueueVisitor::VisitCXXCatchStmt(const CXXCatchStmt *S) {
   EnqueueChildren(S);
   AddDecl(S->getExceptionDecl());
+}
+
+void EnqueueVisitor::VisitCilkForStmt(const CilkForStmt *S) {
+  AddStmt(S->getBody());
+  AddStmt(S->getOriginalInc());
+  AddStmt(S->getOriginalCond());
+  if (S->getLoopVarStmt()) {
+    AddStmt(S->getOriginalInit());
+    AddDecl(S->getLoopVariable());
+  } else {
+    AddStmt(S->getInit());
+  }
+}
+
+void EnqueueVisitor::VisitCilkForRangeStmt(const CilkForRangeStmt *S) {
+  VisitCXXForRangeStmt(S->getCXXForRangeStmt());
+  AddStmt(S->getCXXForRangeStmt()->getInit());
 }
 
 void EnqueueVisitor::VisitCXXForRangeStmt(const CXXForRangeStmt *S) {
@@ -6277,8 +6310,19 @@ CXString clang_getCursorKindSpelling(enum CXCursorKind Kind) {
     return cxstring::createRef("SpawnStmt");
   case CXCursor_SyncStmt:
     return cxstring::createRef("SyncStmt");
+  case CXCursor_CilkSpawnStmt:
+    return cxstring::createRef("CilkSpawnStmt");
+  case CXCursor_CilkSpawnExpr:
+    return cxstring::createRef("CilkSpawnExpr");
+  case CXCursor_CilkSyncStmt:
+    return cxstring::createRef("CilkSyncStmt");
+  case CXCursor_CilkForStmt:
+    return cxstring::createRef("CilkForStmt");
+  case CXCursor_CilkScopeStmt:
+    return cxstring::createRef("CilkScopeStmt");
+  case CXCursor_CilkForRangeStmt:
+    return cxstring::createRef("CilkForRangeStmt");
   }
-
   llvm_unreachable("Unhandled CXCursorKind");
 }
 
@@ -6512,11 +6556,13 @@ unsigned clang_isReference(enum CXCursorKind K) {
 }
 
 unsigned clang_isExpression(enum CXCursorKind K) {
-  return K >= CXCursor_FirstExpr && K <= CXCursor_LastExpr;
+  return K == CXCursor_CilkSpawnExpr ||
+         (K >= CXCursor_FirstExpr && K <= CXCursor_LastExpr);
 }
 
 unsigned clang_isStatement(enum CXCursorKind K) {
-  return K >= CXCursor_FirstStmt && K <= CXCursor_LastStmt;
+  return K >= CXCursor_FirstStmt && K <= CXCursor_LastStmt &&
+         K != CXCursor_CilkSpawnExpr;
 }
 
 unsigned clang_isAttribute(enum CXCursorKind K) {

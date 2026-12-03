@@ -6798,6 +6798,13 @@ void TypeLocReader::VisitComplexTypeLoc(ComplexTypeLoc TL) {
   TL.setNameLoc(readSourceLocation());
 }
 
+void TypeLocReader::VisitHyperobjectTypeLoc(HyperobjectTypeLoc TL) {
+  TL.setHyperLoc(readSourceLocation());
+  Expr *Identity = Reader.readExpr();
+  Expr *Reduce = Reader.readExpr();
+  TL.setCallbackExprs(Identity, Reduce);
+}
+
 void TypeLocReader::VisitPointerTypeLoc(PointerTypeLoc TL) {
   TL.setStarLoc(readSourceLocation());
 }

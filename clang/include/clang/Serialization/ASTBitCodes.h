@@ -44,7 +44,7 @@ namespace serialization {
 /// Version 4 of AST files also requires that the version control branch and
 /// revision match exactly, since there is no backward compatibility of
 /// AST files at this time.
-const unsigned VERSION_MAJOR = 31;
+const unsigned VERSION_MAJOR = 32;
 
 /// AST file minor version number supported by this version of
 /// Clang.
@@ -1996,7 +1996,15 @@ enum StmtCode {
   STMT_SPAWN,
   STMT_SYNC,
   STMT_FORALL,
-  STMT_CXX_FORALL_RANGE
+  STMT_CXX_FORALL_RANGE,
+
+  // Cilk Plus
+  STMT_CILKSPAWN,
+  EXPR_CILKSPAWN,
+  STMT_CILKSYNC,
+  STMT_CILKFOR,
+  STMT_CILKSCOPE,
+  STMT_CILKFORRANGE,
 };
 
 /// The kinds of designators that can occur in a
