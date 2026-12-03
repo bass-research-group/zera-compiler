@@ -8292,25 +8292,29 @@ def TapirRTDocs : Documentation {
   let Content = [{
 The ``[[tapir::target("runtime")]]`` attribute selects a Tapir runtime for a
 parallel loop, such as ``cilk_for`` or a Kitsune ``forall`` loop. Supported
-target names are ``none``, ``serial``, ``cuda``, ``hip``, ``opencilk``,
-``openmp``, ``qthreads``, and ``realm``. Code generation requires the selected
-runtime target to be enabled in the compiler build.
+target names are ``none``, ``serial``, ``cuda``, ``gpu``, ``hip``, ``opencilk``,
+``openmp``, ``qthreads``, and ``realm``. The ``zera::target`` spelling accepts
+the same target names. In either namespace, ``gpu`` selects the CUDA backend,
+so ``[[zera::target("gpu")]]`` is equivalent to
+``[[tapir::target("cuda")]]``. Code generation requires the selected runtime
+target to be enabled in the compiler build.
   }];
 }
 
 def TapirDeferredSyncDocs : Documentation {
   let Category = KitsuneDocs;
   let Content = [{
-The ``[[tapir::deferred_sync]]`` attribute defers synchronization at the end
-of a Cilk parallel loop until the enclosing synchronization point.
+The ``[[zera::deferred_sync]]`` and ``[[tapir::deferred_sync]]`` attributes
+defer synchronization at the end of a Cilk parallel loop until the enclosing
+synchronization point.
   }];
 }
 
 def TapirGrainSizeDocs : Documentation {
   let Category = KitsuneDocs;
   let Content = [{
-The ``[[tapir::grain_size(N)]]`` attribute specifies the grainsize hint for a
-Cilk parallel loop.
+The ``[[zera::grain_size(N)]]`` and ``[[tapir::grain_size(N)]]`` attributes
+specify the grainsize hint for a Cilk parallel loop.
   }];
 }
 
