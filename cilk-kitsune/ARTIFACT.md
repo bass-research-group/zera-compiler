@@ -35,6 +35,11 @@ The earlier artifact snapshot at `3d5b5a365d67` records the individual
 preparation commits. Kitsune's Clang 19 base already contained
 the upstream squash `447bb8c0e692`.
 
+The compiler sources also include fixes from PR #1 for the base Kitsune HIP
+backend. The artifact build enables CUDA and OpenCilk, and the paper workloads
+use those targets. The HIP pull request reports tests on MI100 and MI210.
+[HIP fixes and upstream test results](https://github.com/ma-chengyuan/kitsune/pull/1)
+
 The root Clang language port uses the OpenCilk subtree from the Stage 1
 reference at `fc6a58b8d18c`, including its reducer-template fix and Cilk
 characterization suite. The original Kitsune loop and spawn syntax remains

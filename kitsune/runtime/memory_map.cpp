@@ -53,6 +53,7 @@
 
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <new>
 
@@ -113,8 +114,10 @@ void __kitrt_register_mem_alloc(void *addr, size_t size) {
   assert(addr != nullptr && "unexpected null pointer!");
   // Construct the entry in place so its intrusive set hook starts unlinked,
   // as Boost.Intrusive requires before insertion.
-  KitRTAllocMapEntry *entry =
-      new (malloc(sizeof(KitRTAllocMapEntry))) KitRTAllocMapEntry();
+  void *storage = malloc(sizeof(KitRTAllocMapEntry));
+  if (!storage)
+    std::abort();
+  auto *entry = new (storage) KitRTAllocMapEntry();
   entry->base = addr;
   entry->size = size;
   entry->prefetched = false;
@@ -306,17 +309,13 @@ extern "C" void __kitrt_print_memory_map() {
 extern "C" void __kitrt_destroy_memory_map(void (*free_mem_call)(void *)) {
   assert(free_mem_call != nullptr && "unexpected null function pointer!");
   _kitrt_alloc_map_mutex.lock();
-  kitrt::vector<KitRTAllocMapEntry *> entries(_kitrt_alloc_map.size());
   fprintf(stderr, "kitrt: destroying memory map, freeing %zu entries.\n",
           _kitrt_alloc_map.size());
-  for (auto &entry : _kitrt_alloc_map) {
-    free_mem_call(entry.base);
-    entries.push_back(&entry);
-  }
-  _kitrt_alloc_map.clear();
-  for (auto &entry : entries) {
+  _kitrt_alloc_map.clear_and_dispose([free_mem_call](KitRTAllocMapEntry *entry) {
+    free_mem_call(entry->base);
+    entry->~KitRTAllocMapEntry();
     free(entry);
-  }
+  });
   _kitrt_alloc_map_mutex.unlock();
 }
 
