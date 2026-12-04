@@ -3,8 +3,8 @@
 The frozen two-compiler reference uses OpenCilk Clang 19.1.7 to emit unlowered Tapir IR with
 `-fopencilk -fopencilk-kitsune -ftapir=none`. Kitsune Clang 19.1.2 and its
 LLVM tools lower that IR and link the hybrid executable. The adapter takes
-the external OpenCilk build or install prefix as `OPENCILK_PATH`. For Stage 2
-comparisons, use the `opencilk/` prefix in the frozen Stage 1 snapshot.
+the external OpenCilk build or install prefix as `OPENCILK_PATH`. This path
+is optional and serves as the staged reference for native compiler comparisons.
 [Adapter and build instructions](ARTIFACT.md)
 
 ## Source and runtime revisions
@@ -19,17 +19,8 @@ comparisons, use the `opencilk/` prefix in the frozen Stage 1 snapshot.
 
 The two Cheetah revisions have different thread-local storage layouts. Keep
 each `libopencilk-abi.bc` with the Cheetah libraries built from the same
-revision. In the snapshot the mixed proof resolves Cheetah and kitrt under
-`kitsune/lib/clang/19/lib/` and CUDA on the host. See its
-`prover-libraries.txt` for the resolved paths.
-
-The snapshot's OpenCilk `clang --version` reports parent-repository revision
-`7311372f24553f930cd5af075fc0ae867cff157c`. Its OpenCilk subtree is identical
-to the measured artifact revision `6841e22cf0c89ce5f47306b9d2ba21a4b51dd654`.
-Check the snapshot's compiler and runtime file identities with
-`sha256sum -c SHA256SUMS` from the snapshot root. The OpenCilk compiler is
-`opencilk/bin/clang-19`, with SHA-256
-`55b132f4880a0d79941d590028c199597e0c56f631fdd160f294ca4528dc4ee2`.
+revision. The mixed proof uses the Kitsune libraries in its Clang resource
+directory and CUDA from the host.
 
 ## Prepare the external source
 
@@ -74,14 +65,28 @@ test "$(git -C "$OPENCILK_SOURCE" write-tree)" = 37c7cfac7490f924a2a7ff88ce30e7a
 The first tree ID is the artifact OpenCilk subtree. The second includes the
 Stage 1 tests and is the source of the characterization suite below.
 
-## Run frontend characterization
-
-Use OpenCilk's Clang lit configuration on an x86-64 Linux host. With
-`OPENCILK_PATH` set to the frozen snapshot's `opencilk/` prefix, set
-`OPENCILK_TEST_BUILD` to a separate build directory for the test harness and
-host tools. The snapshot itself stays read-only for this procedure.
+With the [compiler prerequisites](ARTIFACT.md#prerequisites) installed, build
+the staged reference from the compiler repository root. Use absolute paths
+for the source, build directory, and both toolchain prefixes.
 
 ```sh
+export OPENCILK_SOURCE=/absolute/path/to/prepared-opencilk
+export BUILD_DIR="$PWD/build"
+export OPENCILK_PATH="$BUILD_DIR/opencilk"
+export KITSUNE_PATH="$BUILD_DIR/kitsune"
+export CUDA_HOME=/usr/local/cuda-12.9
+cilk-kitsune/build-artifact.sh
+```
+
+## Run frontend characterization
+
+Use OpenCilk's Clang LIT configuration on an x86-64 Linux host. Set
+`OPENCILK_PATH` to the independently built OpenCilk prefix above and
+`OPENCILK_TEST_BUILD` to a separate build directory for the test harness
+and host tools.
+
+```sh
+export OPENCILK_TEST_BUILD="$BUILD_DIR/opencilk-tests"
 cmake -S "$OPENCILK_SOURCE/llvm" -B "$OPENCILK_TEST_BUILD" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DLLVM_ENABLE_ASSERTIONS=ON \
   -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=X86
@@ -90,7 +95,7 @@ CLANG="$OPENCILK_PATH/bin/clang" "$OPENCILK_TEST_BUILD/bin/llvm-lit" \
   -sv "$OPENCILK_SOURCE/clang/test/Cilk"
 ```
 
-The suite reports 107 passes with frozen OpenCilk. It exercises Cilk syntax,
-diagnostics, exception handling, reducer lookup, and the mixed-target IR
+The historical suite reported 107 passes with the frozen OpenCilk build.
+It exercises Cilk syntax, diagnostics, exception handling, reducer lookup, and the mixed-target IR
 handoff. The prebuilt compiler, its resource headers, and the standalone
 LLVM test tools are sufficient for this host-only gate.

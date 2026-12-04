@@ -6,14 +6,13 @@ Kitsune leaves the preferred location of shared CUDA allocations unset. It initi
 
 ## Source revisions
 
-The measured compiler source is `fd534b8fc8dcaabc3c2cf04ebe9ffefdf4b347a2`.
-It includes the native `-fzera` driver and the paper spellings in `<zera.h>`.
-The `artifact` branch includes the measured sources and their development history.
-Clone it for the build and smoke tests below. The paper artifact's lockfile pins
-an exact revision for evaluators.
+Use the compiler repository's `main` branch for the native Zera build. For
+workload reproduction, use the exact revision pinned by the
+[workload lockfile](https://github.com/bass-research-group/zera-hpca27-artifact/blob/main/third_party/versions.lock).
+The original native measurements used `fd534b8fc8dcaabc3c2cf04ebe9ffefdf4b347a2`.
 
 ```bash
-git clone --branch artifact git@github.com:bass-research-group/zera-compiler.git
+git clone --branch main git@github.com:bass-research-group/zera-compiler.git
 cd zera-compiler
 ```
 
@@ -32,8 +31,8 @@ driver. The two original parents of the OpenCilk import, the pinned Cheetah and
 cilktools commits, and the group's initial repository commit are ancestors of
 the staged compiler commit.
 
-The frozen publication at `3d5b5a365d67` records the individual artifact-prep
-commits and their replay provenance. Kitsune's Clang 19 base already contained
+The earlier artifact snapshot at `3d5b5a365d67` records the individual
+preparation commits. Kitsune's Clang 19 base already contained
 the upstream squash `447bb8c0e692`.
 
 The root Clang language port uses the OpenCilk subtree from the Stage 1
@@ -50,9 +49,10 @@ available alongside the OpenCilk constructs.
   or set it to the absolute path of the host linker to use.
 - Install the CUDA 12.9 toolkit with `nvcc`, `ptxas`, `fatbinary`, `libdevice`,
   the CUDA headers, `libcudart`, and `libnvptxcompiler_static`. The link-time
-  driver library `libcuda.so` must be available to the host linker. The GPU
-  smokes and Shockwave proofs require a CUDA-capable NVIDIA GPU and compatible
-  NVIDIA driver. The evaluation used an RTX 5080 with driver `595.71.05`.
+  driver library `libcuda.so` must be available to the host linker. GPU smokes
+  and Shockwave require an NVIDIA GPU and a Linux driver that supports CUDA
+  managed-memory advice and prefetch. The Linux rehearsal used an RTX 5080
+  with driver `595.71.05`. Those operations failed on the tested WSL host.
 - The build fetches Cheetah and the kitrt dependencies from GitHub as it builds
   the runtimes. Allow HTTPS access to GitHub and its archive and release asset
   hosts. The versions and the Boost archive checksum are in the CMake files.
@@ -107,10 +107,10 @@ KITSUNE_PATH="$ZERA_PREFIX" cilk-kitsune/smoke-artifact.sh
 
 The suite checks mixed source and object links, CPU and GPU reducers, CPU
 exception handling, nested CPU/GPU work, tile allocation, transpose, scan, and
-CUDA managed allocations from linked C++ code. It verifies a named CUDA kernel
-launch in each GPU program’s log and saves intermediate IR, logs, and
-executables under `$BUILD_DIR/smoke/`. GPU tests use `sm_80` with embedded PTX
-by default. Set `CUDA_ARCH` to override the target.
+CUDA managed allocations from linked C++ code. The kernel fixtures check
+launch traces, and the allocation fixture checks CUDA range attributes. The
+suite saves IR, logs, and executables under `$BUILD_DIR/smoke/`. GPU tests
+use `sm_80` with embedded PTX by default. Set `CUDA_ARCH` to override the target.
 
 On machines with two CUDA toolkits whose runtime libraries have different
 major versions, the following check verifies the selected CUDA dependency even
@@ -175,7 +175,7 @@ unsigned sum(const unsigned *values, int n) {
 
 Existing source can keep `<cilk/cilk.h>`, `cilk_for`, `cilk_reducer` and `[[tapir::target("cuda")]]`. The attribute works without a header. Either namespace accepts both `"gpu"` and `"cuda"` for the CUDA backend.
 
-For Listing 2, `T *sh = tile_alloc<T>(count)` obtains raw storage shared by the threads in one CUDA block. Use it inside the GPU loop with a compile-time constant count and an element alignment of at most 16 bytes. The batched NTT implements the paper's `tile_copy` with inner parallel loops. A load assigns `sh[i] = xb[i * stride]` and a store assigns `xb[i * stride] = sh[i]`. The `par_scan` operation in Table III is implemented by the CPU and GPU scanner types in [the scan example](scan.cpp).
+For Listing 2, `T *sh = tile_alloc<T>(count)` obtains raw storage shared by the threads in one CUDA block. Use it inside the GPU loop with a compile-time constant count and an element alignment of at most 16 bytes. The paper's `tile_copy` describes cooperative copies. The batched NTT uses inner parallel loops and vector accesses for its tiled copies. The `par_scan` operation in Table III is illustrated by the CPU and GPU scanner types. [Batched NTT](https://github.com/bass-research-group/zera-hpca27-artifact/blob/main/zera-benchmarks/ntt/zera_ntt_batched.cpp) · [Scan example](scan.cpp)
 
 Use `clang++ -fopencilk` for a native CPU Cilk executable and add `-static` for a static link. The legacy `-fcilkplus` spelling supports parsing and Tapir IR emission. For native code with that spelling, select a lowering target explicitly, such as `-ftapir=opencilk` or `-ftapir=serial`.
 
@@ -188,7 +188,7 @@ cache CTest uses a stub CUDA driver. These suites can run without a GPU.
 
 ```bash
 cmake --build "$KITSUNE_BUILD" --target \
-  kitsune-test-depends FileCheck count not llvm-config llc llvm-as llvm-dis
+  kitsune-test-depends llc llvm-as
 "$KITSUNE_BUILD/bin/llvm-lit" -sv \
   "$KITSUNE_BUILD/tools/clang/test/Cilk" \
   "$KITSUNE_BUILD/tools/clang/test/Driver/zera.cpp" \
@@ -210,9 +210,11 @@ TMPDIR="$BUILD_DIR/lit-tmp" "$KITSUNE_BUILD/bin/llvm-lit" -q -j8 --timeout=200 \
   -o "$BUILD_DIR/clang-llvm-results.json" "$PWD/clang/test" "$PWD/llvm/test"
 ```
 
-The pinned compiler on the RTX 5080 host recorded 67,053 passes, 93 expected
-failures, 31,489 unsupported cases and zero unexpected failures. The enabled
-targets and installed tools affect test discovery on other hosts.
+A historical Clang and LLVM suite run at `08b817b59b5d` recorded 67,053 passes,
+93 expected failures, 31,489 unsupported cases, and zero unexpected failures.
+The Linux rehearsal at `c00e7ed63fc1` covered a clean build, the compiler smokes,
+and the workload checks. Enabled targets and installed tools affect LIT test
+discovery.
 
 ## Shockwave and Table XI
 
@@ -221,7 +223,7 @@ The HPCA artifact includes the C++ prover in `src/shockwave/`, the Table XI
 runner, reference samples, and the RTX 5080 host and OS specifications. From
 the artifact root, `./run_quick.sh tab_shockwave_gpus` runs a verified proof.
 `./run_all.sh tab_shockwave_gpus` runs the four-size sweep.
-[Shockwave reproduction guide](https://github.com/bass-research-group/zera-hpca27-artifact/blob/d5600e1db1db7ad0f193ff79a0ba7605d8a6454f/REPRODUCE-ALL.md#native-compiler-and-shockwave-table-xi)
+[Shockwave reproduction guide](https://github.com/bass-research-group/zera-hpca27-artifact/blob/main/REPRODUCE-ALL.md#native-compiler-and-shockwave-table-xi)
 
 ### Compare compiler builds
 
@@ -233,9 +235,9 @@ python3 cilk-kitsune/compare-shockwave.py \
   /path/to/reference/cu-zksnark /path/to/candidate/cu-zksnark /path/to/new-results
 ```
 
-The harness runs three warmups per build, then ten interleaved pairs at each
-Table XI size. It requires a verified proof and saves stdout, stderr, runtime
-resolution, digests, individual proof times, means and median paired ratios.
+The harness uses GPU 0, CPUs 0–7, and eight Cilk workers. It runs three
+warmups at 2²⁰ per build, then ten interleaved pairs at each selected size.
+It requires a verified proof and saves stdout, stderr, runtime resolution, digests, individual proof times, means and median paired ratios.
 A shift beyond ±5% in either the mean or the median paired ratio returns a
 review status. Inspect outliers and rerun the affected sizes in a fresh
 directory with e.g. `--sizes 18 19`. Use `--reference-library-path` and

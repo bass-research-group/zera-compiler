@@ -127,7 +127,3 @@ Government purposes notwithstanding any copyright notation herein.
 [SchardlLe23]: https://dl.acm.org/doi/10.1145/3572848.3577509
 [SchardlMoLe17]: https://dl.acm.org/doi/10.1145/3155284.3018758
 [SchardlMoLe19]: https://dl.acm.org/doi/10.1145/3365655
-
-## TODO: 
-
-Add text and acknowledgements for Kitsune

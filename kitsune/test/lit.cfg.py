@@ -74,6 +74,9 @@ tools = [
     "opt",
     "llvm-lto",
     "llvm-lto2",
+    "llvm-dis",
+    "llvm-nm",
+    "llvm-readobj",
 ]
 
 llvm_config.add_tool_substitutions(tools, tool_dirs)

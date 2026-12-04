@@ -41,6 +41,9 @@ list(APPEND KITSUNE_TEST_DEPS
   kitsune-resource-headers
   clang
   llvm-config
+  llvm-dis
+  llvm-nm
+  llvm-readobj
   FileCheck count not
   opt
 )
