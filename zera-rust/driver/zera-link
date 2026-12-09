@@ -22,6 +22,7 @@ Environment:
   ZERA_KEEP      if set, keep intermediate files in this directory
   ZERA_VERBOSE   if set, print commands
   ZERA_CUDA_ARCH GPU architecture (default sm_80)
+  ZERA_MEMOPS    0 to skip Zera's memset/memcpy replacement (default 1)
   ZERA_KITRT_LIB, ZERA_KITCUDA_BC  Kitsune runtime library dir and kitcuda.bc
 """
 
@@ -47,6 +48,10 @@ PASS = env_path("ZERA_PASS")
 CUDA_HOME = env_path("CUDA_HOME", "/usr/local/cuda")
 OPT_LEVEL = int(os.environ.get("ZERA_OPT", "1"))
 VERBOSE = bool(os.environ.get("ZERA_VERBOSE"))
+# Zera replaces every memset/memcpy with unified-memory-aware versions. With
+# whole-program LTO that includes host-only library code (e.g. zlib), so it
+# can be turned off with ZERA_MEMOPS=0.
+MEMOPS = os.environ.get("ZERA_MEMOPS", "1") != "0"
 CLANG_LIB = KITSUNE / "lib/clang/19/lib"
 CILK_LIB = CLANG_LIB / "x86_64-unknown-linux-gnu"
 KITRT_LIB = Path(os.environ.get("ZERA_KITRT_LIB", CLANG_LIB))
@@ -72,19 +77,26 @@ def is_bitcode(path):
 
 
 def archive_bitcode_members(archive, outdir):
-    """Extract the bitcode members of an archive; return their paths."""
+    """Extract the bitcode members of an archive.
+
+    Returns (bitcode member paths, path of an archive holding the archive's
+    native members or None). Crates with C or assembly parts (e.g. blake3)
+    have both kinds in one rlib."""
     names = subprocess.run([KITSUNE / "bin/llvm-ar", "t", archive],
                            capture_output=True, text=True).stdout.split()
     objs = [n for n in names if n.endswith(".o")]
     if not objs:
-        return []
+        return [], None
     dest = outdir / (Path(archive).name + ".d")
     dest.mkdir(parents=True, exist_ok=True)
     run([KITSUNE / "bin/llvm-ar", "x", f"--output={dest}", archive, *objs])
     found = [dest / n for n in objs if is_bitcode(dest / n)]
-    if found and len(found) != len(objs):
-        sys.exit(f"zera-link: {archive} mixes bitcode and native objects")
-    return found
+    native = [dest / n for n in objs if not is_bitcode(dest / n)]
+    native_archive = None
+    if found and native:
+        native_archive = outdir / ("native-" + Path(archive).name.replace(".rlib", ".a"))
+        run([KITSUNE / "bin/llvm-ar", "rcs", native_archive, *native])
+    return found, native_archive
 
 
 def main(argv):
@@ -104,10 +116,12 @@ def main(argv):
             continue
         if (not a.startswith("-") and a.endswith(".rlib")
                 and "/rustlib/" not in a and p.exists()):
-            members = archive_bitcode_members(p, work)
+            members, native_archive = archive_bitcode_members(p, work)
             if members:
                 bitcode += members
                 insert_at = len(link_args) if insert_at is None else insert_at
+                if native_archive:
+                    link_args.append(str(native_archive))
                 continue
         link_args.append(a)
 
@@ -136,8 +150,7 @@ def main(argv):
         "zera-rust-tapirify",
         "function(sroa,early-cse<memssa>,instcombine,simplifycfg)",
         f"tapir-lowering<O{OPT_LEVEL}>",
-        "tapir-memops-replacement",
-    ])
+    ] + (["tapir-memops-replacement"] if MEMOPS else []))
     run([KITSUNE / "bin/opt", f"-load-pass-plugin={PASS}", f"-passes={passes}",
          "--tapir-target=opencilk",
          "--use-opencilk-runtime-bc",
