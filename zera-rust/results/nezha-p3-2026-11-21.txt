@@ -1,0 +1,28 @@
+host nezha NVIDIA GeForce RTX 5080, 0 % 2026-11-21T20:37:16-05:00
+== fma 2^20
+p3 stock-rustc cpu(serial)  p3-fma cpu n=2^20: 73.133 ms PASS chk=1584142e791ed4ad
+p3 zera cpu                 p3-fma cpu n=2^20: 5.759 ms PASS chk=1584142e791ed4ad
+p3 zera gpu                 p3-fma gpu n=2^20: 0.068 ms PASS chk=1584142e791ed4ad
+== fma 2^22
+p3 stock-rustc cpu(serial)  p3-fma cpu n=2^22: 292.304 ms PASS chk=6b0cba382cba38fb
+p3 zera cpu                 p3-fma cpu n=2^22: 23.037 ms PASS chk=6b0cba382cba38fb
+p3 zera gpu                 p3-fma gpu n=2^22: 0.255 ms PASS chk=6b0cba382cba38fb
+== fma 2^24
+p3 stock-rustc cpu(serial)  p3-fma cpu n=2^24: 1169.531 ms PASS chk=c296b96eb69cc9b6
+p3 zera cpu                 p3-fma cpu n=2^24: 83.221 ms PASS chk=c296b96eb69cc9b6
+p3 zera gpu                 p3-fma gpu n=2^24: 0.988 ms PASS chk=c296b96eb69cc9b6
+== inner 2^22
+p3 stock-rustc cpu(serial)  p3-inner cpu n=2^22: 4.859 ms PASS chk=64a55e684d70bc44
+p3 zera cpu                 p3-inner cpu n=2^22: 0.538 ms PASS chk=64a55e684d70bc44
+p3 zera gpu                 p3-inner gpu n=2^22: 0.949 ms PASS chk=64a55e684d70bc44
+p3 zera gpu grain64         p3-inner gpu n=2^22: 0.041 ms PASS chk=64a55e684d70bc44
+== inner 2^24
+p3 stock-rustc cpu(serial)  p3-inner cpu n=2^24: 16.509 ms PASS chk=5cf578ab0c7d2a73
+p3 zera cpu                 p3-inner cpu n=2^24: 3.824 ms PASS chk=5cf578ab0c7d2a73
+p3 zera gpu                 p3-inner gpu n=2^24: 3.757 ms PASS chk=5cf578ab0c7d2a73
+p3 zera gpu grain64         p3-inner gpu n=2^24: 0.318 ms PASS chk=5cf578ab0c7d2a73
+== inner 2^25
+p3 stock-rustc cpu(serial)  p3-inner cpu n=2^25: 114.577 ms PASS chk=6678daeebd4b0284
+p3 zera cpu                 p3-inner cpu n=2^25: 7.905 ms PASS chk=6678daeebd4b0284
+p3 zera gpu                 p3-inner gpu n=2^25: 7.515 ms PASS chk=6678daeebd4b0284
+p3 zera gpu grain64         p3-inner gpu n=2^25: 0.607 ms PASS chk=6678daeebd4b0284

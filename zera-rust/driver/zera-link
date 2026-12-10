@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""zera-link: linker wrapper that runs Zera's compiler on Rust code.
+
+cargo-zera builds Rust crates with `-C linker-plugin-lto -C linker=zera-link`,
+so rustc hands this script LLVM bitcode instead of machine code. This script:
+
+  1. collects the bitcode objects (from .o files and from the crates' .rlib
+     archives; the Rust standard library stays as native code),
+  2. merges them with llvm-link,
+  3. runs `zera-rust-tapirify` (marker calls -> Tapir loops and reducers), then
+     Zera's own lowering (`tapir-lowering`, `tapir-memops-replacement`), with
+     the same flags as Zera's C++ driver (cilk-kitsune/ock++.py),
+  4. compiles the result to one native object,
+  5. links it with everything else rustc passed, plus Zera's runtimes
+     (OpenCilk, kitrt, CUDA runtime).
+
+Environment:
+  ZERA_KITSUNE   Zera/Kitsune build directory (bin/opt, lib/clang/19/...)
+  ZERA_PASS      path to ZeraRustTapirify.so
+  CUDA_HOME      CUDA toolkit (default /usr/local/cuda)
+  ZERA_OPT       optimization level for Zera's lowering (default 1, as ock++)
+  ZERA_KEEP      if set, keep intermediate files in this directory
+  ZERA_VERBOSE   if set, print commands
+  ZERA_CUDA_ARCH GPU architecture (default sm_80)
+  ZERA_MEMOPS    0 to skip Zera's memset/memcpy replacement (default 1)
+  ZERA_KITRT_LIB, ZERA_KITCUDA_BC  Kitsune runtime library dir and kitcuda.bc
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+BITCODE_MAGIC = (b"BC\xc0\xde", b"\xde\xc0\x17\x0b")
+
+
+def env_path(name, default=None):
+    v = os.environ.get(name, default)
+    if v is None:
+        sys.exit(f"zera-link: {name} is not set")
+    return Path(v)
+
+
+KITSUNE = env_path("ZERA_KITSUNE")
+PASS = env_path("ZERA_PASS")
+CUDA_HOME = env_path("CUDA_HOME", "/usr/local/cuda")
+OPT_LEVEL = int(os.environ.get("ZERA_OPT", "1"))
+VERBOSE = bool(os.environ.get("ZERA_VERBOSE"))
+# Zera replaces every memset/memcpy with unified-memory-aware versions. With
+# whole-program LTO that includes host-only library code (e.g. zlib), so it
+# can be turned off with ZERA_MEMOPS=0.
+MEMOPS = os.environ.get("ZERA_MEMOPS", "1") != "0"
+CLANG_LIB = KITSUNE / "lib/clang/19/lib"
+CILK_LIB = CLANG_LIB / "x86_64-unknown-linux-gnu"
+KITRT_LIB = Path(os.environ.get("ZERA_KITRT_LIB", CLANG_LIB))
+KITCUDA_BC = Path(os.environ.get("ZERA_KITCUDA_BC", CLANG_LIB / "kitcuda.bc"))
+
+
+def run(cmd, **kw):
+    cmd = [str(c) for c in cmd]
+    if VERBOSE:
+        print("zera-link:", " ".join(cmd), file=sys.stderr)
+    r = subprocess.run(cmd, **kw)
+    if r.returncode != 0:
+        sys.exit(f"zera-link: command failed ({r.returncode}): {' '.join(cmd)}")
+    return r
+
+
+def is_bitcode(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) in BITCODE_MAGIC
+    except OSError:
+        return False
+
+
+def archive_bitcode_members(archive, outdir):
+    """Extract the bitcode members of an archive.
+
+    Returns (bitcode member paths, path of an archive holding the archive's
+    native members or None). Crates with C or assembly parts (e.g. blake3)
+    have both kinds in one rlib."""
+    names = subprocess.run([KITSUNE / "bin/llvm-ar", "t", archive],
+                           capture_output=True, text=True).stdout.split()
+    objs = [n for n in names if n.endswith(".o")]
+    if not objs:
+        return [], None
+    dest = outdir / (Path(archive).name + ".d")
+    dest.mkdir(parents=True, exist_ok=True)
+    run([KITSUNE / "bin/llvm-ar", "x", f"--output={dest}", archive, *objs])
+    found = [dest / n for n in objs if is_bitcode(dest / n)]
+    native = [dest / n for n in objs if not is_bitcode(dest / n)]
+    native_archive = None
+    if found and native:
+        native_archive = outdir / ("native-" + Path(archive).name.replace(".rlib", ".a"))
+        run([KITSUNE / "bin/llvm-ar", "rcs", native_archive, *native])
+    return found, native_archive
+
+
+def main(argv):
+    work = Path(os.environ["ZERA_KEEP"]) if os.environ.get("ZERA_KEEP") else Path(
+        tempfile.mkdtemp(prefix="zera-link-"))
+    work.mkdir(parents=True, exist_ok=True)
+
+    bitcode, link_args = [], []
+    insert_at = None  # where the Zera object goes: where rustc's bitcode was
+    for a in argv:
+        if a.startswith("-Wl,-plugin-opt") or a.startswith("-plugin-opt"):
+            continue  # meant for an LTO linker plugin; we do LTO ourselves
+        p = Path(a)
+        if not a.startswith("-") and a.endswith(".o") and is_bitcode(p):
+            bitcode.append(p)
+            insert_at = len(link_args) if insert_at is None else insert_at
+            continue
+        if (not a.startswith("-") and a.endswith(".rlib")
+                and "/rustlib/" not in a and p.exists()):
+            members, native_archive = archive_bitcode_members(p, work)
+            if members:
+                bitcode += members
+                insert_at = len(link_args) if insert_at is None else insert_at
+                if native_archive:
+                    link_args.append(str(native_archive))
+                continue
+        link_args.append(a)
+
+    if not bitcode:  # nothing for Zera to do (e.g. build scripts)
+        run(["cc", *argv])
+        return
+
+    merged = work / "merged.bc"
+    run([KITSUNE / "bin/llvm-link", *bitcode, "-o", merged])
+
+    # Build scripts and proc-macro crates also arrive as bitcode but contain
+    # no Zera markers: compile them natively and link them as usual.
+    syms = subprocess.run([KITSUNE / "bin/llvm-nm", "--undefined-only", merged],
+                          capture_output=True, text=True).stdout
+    if "__zera_" not in syms:
+        obj = work / "plain.o"
+        run([KITSUNE / "bin/clang", "-O2", "-fPIC", "-c", "-x", "ir", merged, "-o", obj])
+        args = link_args[:insert_at] + [str(obj)] + link_args[insert_at:]
+        run(["cc", *args])
+        if not os.environ.get("ZERA_KEEP"):
+            shutil.rmtree(work, ignore_errors=True)
+        return
+
+    lowered = work / "lowered.bc"
+    passes = ",".join([
+        "zera-rust-tapirify",
+        "function(sroa,early-cse<memssa>,instcombine,simplifycfg)",
+        f"tapir-lowering<O{OPT_LEVEL}>",
+    ] + (["tapir-memops-replacement"] if MEMOPS else []))
+    run([KITSUNE / "bin/opt", f"-load-pass-plugin={PASS}", f"-passes={passes}",
+         "--tapir-target=opencilk",
+         "--use-opencilk-runtime-bc",
+         f"--opencilk-runtime-bc-path={CILK_LIB / 'libopencilk-abi.bc'}",
+         "--use-kitcuda-runtime-bc",
+         f"--kitcuda-runtime-bc-path={KITCUDA_BC}",
+         "--cuabi-embed-ptx",
+         f"--cuabi-arch={os.environ.get('ZERA_CUDA_ARCH', 'sm_80')}",
+         *os.environ.get("ZERA_OPT_ARGS", "").split(),
+         merged, "-o", lowered], cwd=work)
+
+    obj = work / "lowered.o"
+    run([KITSUNE / "bin/clang", f"-O{max(OPT_LEVEL, 2)}", "-fPIC", "-c", "-x", "ir",
+         lowered, "-o", obj])
+
+    zera_libs = [
+        f"-L{CUDA_HOME}/lib64", f"-Wl,-rpath,{CUDA_HOME}/lib64", "-lcudart",
+        f"-L{CILK_LIB}", f"-Wl,-rpath,{CILK_LIB}", "-lopencilk",
+        "-lopencilk-personality-cpp",
+        f"-L{KITRT_LIB}", f"-Wl,-rpath,{KITRT_LIB}", "-lkitrt",
+        "-lstdc++",
+    ]
+    args = link_args[:insert_at] + [str(obj)] + link_args[insert_at:]
+    run(["cc", *args, *zera_libs, "-lpthread", "-ldl", "-lc"])
+
+    if not os.environ.get("ZERA_KEEP"):
+        shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

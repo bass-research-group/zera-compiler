@@ -1,0 +1,21 @@
+[package]
+name = "zera-examples-basic"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+zera = { path = "../../crates/zera" }
+
+[lints]
+workspace = true
+
+[features]
+# AMD example: compiles through Kitsune's HIP lowering (needs the HipABI fixes
+# in the README); linking/running it needs Kitsune's HIP runtime.
+hip = []
+
+[[bin]]
+name = "vecadd_hip"
+path = "src/bin/vecadd_hip.rs"
+required-features = ["hip"]

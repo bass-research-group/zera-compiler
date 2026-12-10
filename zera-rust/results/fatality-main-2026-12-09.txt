@@ -1,0 +1,88 @@
+# zera-rust with the Zera compiler from main (850a544), fatality, 2026-12-09
+# GPU: GTX 1080 Ti (sm_61), CUDA 12.9; CPU: i9-7900X (20 threads). Shared machine.
+# old = earlier Kitsune build (kitsune-amd-repro/build-fork + CUDA-only kitrt, CUDA 12.6)
+# new = main built per cilk-kitsune/ARTIFACT.md (clang-18, default linker), install prefix
+# rust-serial: stock rustc 1.86; rust-zera: cargo-zera; cxx-zera: zera-cxx with /opt/opencilk front end
+# Columns: KERNEL TARGET n=2^LOG: best of 5 (ms) PASS/FAIL checksum
+== ntt 2^20
+rust-serial      ntt serial n=2^20: 115.395 ms PASS chk=3d8bb4023fa0031f
+rust-zera cpu old ntt cpu n=2^20: 20.745 ms PASS chk=3d8bb4023fa0031f
+cxx-zera  cpu old ntt cpu n=2^20: 21.108 ms PASS chk=3d8bb4023fa0031f
+rust-zera cpu new ntt cpu n=2^20: 20.590 ms PASS chk=3d8bb4023fa0031f
+cxx-zera  cpu new ntt cpu n=2^20: 18.616 ms PASS chk=3d8bb4023fa0031f
+rust-zera gpu old ntt gpu n=2^20: 1.757 ms PASS chk=3d8bb4023fa0031f
+cxx-zera  gpu old ntt gpu n=2^20: 1.773 ms PASS chk=3d8bb4023fa0031f
+rust-zera gpu new ntt gpu n=2^20: 1.752 ms PASS chk=3d8bb4023fa0031f
+cxx-zera  gpu new ntt gpu n=2^20: 1.753 ms PASS chk=3d8bb4023fa0031f
+== ntt 2^22
+rust-serial      ntt serial n=2^22: 755.899 ms PASS chk=1e3b839de4b2813f
+rust-zera cpu old ntt cpu n=2^22: 146.424 ms PASS chk=1e3b839de4b2813f
+cxx-zera  cpu old ntt cpu n=2^22: 148.900 ms PASS chk=1e3b839de4b2813f
+rust-zera cpu new ntt cpu n=2^22: 147.161 ms PASS chk=1e3b839de4b2813f
+cxx-zera  cpu new ntt cpu n=2^22: 146.883 ms PASS chk=1e3b839de4b2813f
+rust-zera gpu old ntt gpu n=2^22: 8.055 ms PASS chk=1e3b839de4b2813f
+cxx-zera  gpu old ntt gpu n=2^22: 8.050 ms PASS chk=1e3b839de4b2813f
+rust-zera gpu new ntt gpu n=2^22: 8.017 ms PASS chk=1e3b839de4b2813f
+cxx-zera  gpu new ntt gpu n=2^22: 8.027 ms PASS chk=1e3b839de4b2813f
+== merkle 2^14
+rust-serial      merkle serial n=2^14: 193.382 ms PASS chk=db439c6464007f4e
+rust-zera cpu old merkle cpu n=2^14: 19.846 ms PASS chk=db439c6464007f4e
+cxx-zera  cpu old merkle cpu n=2^14: 22.060 ms PASS chk=db439c6464007f4e
+rust-zera cpu new merkle cpu n=2^14: 21.169 ms PASS chk=db439c6464007f4e
+cxx-zera  cpu new merkle cpu n=2^14: 22.166 ms PASS chk=db439c6464007f4e
+rust-zera gpu old merkle gpu n=2^14: 6.969 ms PASS chk=db439c6464007f4e
+cxx-zera  gpu old merkle gpu n=2^14: 10.248 ms PASS chk=db439c6464007f4e
+rust-zera gpu new merkle gpu n=2^14: 6.932 ms PASS chk=db439c6464007f4e
+cxx-zera  gpu new merkle gpu n=2^14: 10.294 ms PASS chk=db439c6464007f4e
+== merkle 2^16
+rust-serial      merkle serial n=2^16: 760.827 ms PASS chk=2479cf9bf430035f
+rust-zera cpu old merkle cpu n=2^16: 75.598 ms PASS chk=2479cf9bf430035f
+cxx-zera  cpu old merkle cpu n=2^16: 76.970 ms PASS chk=2479cf9bf430035f
+rust-zera cpu new merkle cpu n=2^16: 77.228 ms PASS chk=2479cf9bf430035f
+cxx-zera  cpu new merkle cpu n=2^16: 77.781 ms PASS chk=2479cf9bf430035f
+rust-zera gpu old merkle gpu n=2^16: 10.012 ms PASS chk=2479cf9bf430035f
+cxx-zera  gpu old merkle gpu n=2^16: 11.506 ms PASS chk=2479cf9bf430035f
+rust-zera gpu new merkle gpu n=2^16: 9.521 ms PASS chk=2479cf9bf430035f
+cxx-zera  gpu new merkle gpu n=2^16: 11.000 ms PASS chk=2479cf9bf430035f
+== inner 2^22
+rust-serial      inner serial n=2^22: 20.013 ms PASS chk=64a55e684d70bc44
+rust-zera cpu old inner cpu n=2^22: 3.257 ms PASS chk=64a55e684d70bc44
+cxx-zera  cpu old inner cpu n=2^22: 3.395 ms PASS chk=64a55e684d70bc44
+rust-zera cpu new inner cpu n=2^22: 3.249 ms PASS chk=64a55e684d70bc44
+cxx-zera  cpu new inner cpu n=2^22: 3.152 ms PASS chk=64a55e684d70bc44
+rust-zera gpu old inner gpu n=2^22: 0.818 ms PASS chk=64a55e684d70bc44
+cxx-zera  gpu old inner gpu n=2^22: 0.809 ms PASS chk=64a55e684d70bc44
+rust-zera gpu new inner gpu n=2^22: 0.809 ms PASS chk=64a55e684d70bc44
+cxx-zera  gpu new inner gpu n=2^22: 0.809 ms PASS chk=64a55e684d70bc44
+== inner 2^24
+rust-serial      inner serial n=2^24: 80.813 ms PASS chk=5cf578ab0c7d2a73
+rust-zera cpu old inner cpu n=2^24: 13.912 ms PASS chk=5cf578ab0c7d2a73
+cxx-zera  cpu old inner cpu n=2^24: 11.583 ms PASS chk=5cf578ab0c7d2a73
+rust-zera cpu new inner cpu n=2^24: 12.333 ms PASS chk=5cf578ab0c7d2a73
+cxx-zera  cpu new inner cpu n=2^24: 12.307 ms PASS chk=5cf578ab0c7d2a73
+rust-zera gpu old inner gpu n=2^24: 3.193 ms PASS chk=5cf578ab0c7d2a73
+cxx-zera  gpu old inner gpu n=2^24: 3.191 ms PASS chk=5cf578ab0c7d2a73
+rust-zera gpu new inner gpu n=2^24: 3.194 ms PASS chk=5cf578ab0c7d2a73
+cxx-zera  gpu new inner gpu n=2^24: 3.192 ms PASS chk=5cf578ab0c7d2a73
+== p3 inner 2^22
+p3 cpu old p3-inner cpu n=2^22: 2.829 ms PASS chk=64a55e684d70bc44
+p3 cpu new p3-inner cpu n=2^22: 2.979 ms PASS chk=64a55e684d70bc44
+p3 gpu old p3-inner gpu n=2^22: 0.870 ms PASS chk=64a55e684d70bc44
+p3 gpu new p3-inner gpu n=2^22: 0.869 ms PASS chk=64a55e684d70bc44
+== p3 fma 2^22
+p3 cpu old p3-fma cpu n=2^22: 29.555 ms PASS chk=6b0cba382cba38fb
+p3 cpu new p3-fma cpu n=2^22: 28.954 ms PASS chk=6b0cba382cba38fb
+p3 gpu old p3-fma gpu n=2^22: 1.707 ms PASS chk=6b0cba382cba38fb
+p3 gpu new p3-fma gpu n=2^22: 1.713 ms PASS chk=6b0cba382cba38fb
+
+# zera-cxx front end: main's own (OPENCILK=$ZERA_KITSUNE) vs stock OpenCilk 19.1.7, both with main's back end
+main-fe: ntt gpu n=2^22: 8.012 ms PASS chk=1e3b839de4b2813f
+stock:   ntt gpu n=2^22: 8.010 ms PASS chk=1e3b839de4b2813f
+main-fe: ntt cpu n=2^22: 144.932 ms PASS chk=1e3b839de4b2813f
+stock:   ntt cpu n=2^22: 153.198 ms PASS chk=1e3b839de4b2813f
+main-fe: merkle gpu n=2^16: 14.679 ms PASS chk=2479cf9bf430035f
+stock:   merkle gpu n=2^16: 13.281 ms PASS chk=2479cf9bf430035f
+main-fe: inner gpu n=2^24: 2.842 ms PASS chk=5cf578ab0c7d2a73
+stock:   inner gpu n=2^24: 2.841 ms PASS chk=5cf578ab0c7d2a73
+main-fe: inner cpu n=2^24: 13.709 ms PASS chk=5cf578ab0c7d2a73
+stock:   inner cpu n=2^24: 13.554 ms PASS chk=5cf578ab0c7d2a73

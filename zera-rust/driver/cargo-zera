@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# cargo-zera: build a Rust workspace with Zera.
+#   cargo-zera build --release [--bin NAME] ...
+# Uses rustc 1.86 (LLVM 19, matching Zera's LLVM; override with ZERA_RUST_TOOLCHAIN,
+# e.g. nightly-2025-02-14) and routes linking through
+# zera-link, which runs Zera's passes on the program's LLVM bitcode.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+: "${ZERA_KITSUNE:?set ZERA_KITSUNE to the Zera/Kitsune build directory}"
+export ZERA_PASS="${ZERA_PASS:-$here/../pass/ZeraRustTapirify.so}"
+export CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
+export ZERA_KITSUNE
+export RUSTFLAGS="${RUSTFLAGS:-} --cfg zera -C linker-plugin-lto -C linker=$here/zera-link -C codegen-units=1 -C panic=abort"
+exec cargo +"${ZERA_RUST_TOOLCHAIN:-1.86.0}" "$@" --target-dir "${CARGO_TARGET_DIR:-target/zera}"

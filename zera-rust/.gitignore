@@ -1,0 +1,4 @@
+/target/
+/ir/
+/env.sh
+/pass/*.so

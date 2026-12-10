@@ -1,0 +1,36 @@
+== ntt 2^20
+rust-serial ntt serial n=2^20: 114.395 ms PASS chk=3d8bb4023fa0031f
+rust-zera   ntt cpu n=2^20: 14.287 ms PASS chk=3d8bb4023fa0031f
+cxx-zera    ntt cpu n=2^20: 13.532 ms PASS chk=3d8bb4023fa0031f
+rust-zera   ntt gpu n=2^20: 1.762 ms PASS chk=3d8bb4023fa0031f
+cxx-zera    ntt gpu n=2^20: 1.758 ms PASS chk=3d8bb4023fa0031f
+== ntt 2^22
+rust-serial ntt serial n=2^22: 757.507 ms PASS chk=1e3b839de4b2813f
+rust-zera   ntt cpu n=2^22: 119.367 ms PASS chk=1e3b839de4b2813f
+cxx-zera    ntt cpu n=2^22: 131.327 ms PASS chk=1e3b839de4b2813f
+rust-zera   ntt gpu n=2^22: 8.055 ms PASS chk=1e3b839de4b2813f
+cxx-zera    ntt gpu n=2^22: 8.080 ms PASS chk=1e3b839de4b2813f
+== merkle 2^14
+rust-serial merkle serial n=2^14: 188.417 ms PASS chk=db439c6464007f4e
+rust-zera   merkle cpu n=2^14: 16.819 ms PASS chk=db439c6464007f4e
+cxx-zera    merkle cpu n=2^14: 16.565 ms PASS chk=db439c6464007f4e
+rust-zera   merkle gpu n=2^14: 7.540 ms PASS chk=db439c6464007f4e
+cxx-zera    merkle gpu n=2^14: 11.046 ms PASS chk=db439c6464007f4e
+== merkle 2^16
+rust-serial merkle serial n=2^16: 744.078 ms PASS chk=2479cf9bf430035f
+rust-zera   merkle cpu n=2^16: 66.310 ms PASS chk=2479cf9bf430035f
+cxx-zera    merkle cpu n=2^16: 65.482 ms PASS chk=2479cf9bf430035f
+rust-zera   merkle gpu n=2^16: 10.802 ms PASS chk=2479cf9bf430035f
+cxx-zera    merkle gpu n=2^16: 14.538 ms PASS chk=2479cf9bf430035f
+== inner 2^22
+rust-serial inner serial n=2^22: 19.538 ms PASS chk=64a55e684d70bc44
+rust-zera   inner cpu n=2^22: 3.470 ms PASS chk=64a55e684d70bc44
+cxx-zera    inner cpu n=2^22: 4.828 ms PASS chk=64a55e684d70bc44
+rust-zera   inner gpu n=2^22: 0.830 ms PASS chk=64a55e684d70bc44
+cxx-zera    inner gpu n=2^22: 0.830 ms PASS chk=64a55e684d70bc44
+== inner 2^24
+rust-serial inner serial n=2^24: 81.064 ms PASS chk=5cf578ab0c7d2a73
+rust-zera   inner cpu n=2^24: 13.055 ms PASS chk=5cf578ab0c7d2a73
+cxx-zera    inner cpu n=2^24: 11.610 ms PASS chk=5cf578ab0c7d2a73
+rust-zera   inner gpu n=2^24: 3.261 ms PASS chk=5cf578ab0c7d2a73
+cxx-zera    inner gpu n=2^24: 3.261 ms PASS chk=5cf578ab0c7d2a73

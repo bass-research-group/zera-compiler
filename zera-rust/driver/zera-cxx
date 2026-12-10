@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# zera-cxx SRC.cpp -o OUT [extra clang flags]
+# Builds a C++ OpenCilk program with Zera's back end, the same way as Zera's
+# ock++ driver, but with an OpenCilk front end (stock OpenCilk 19, or the Zera
+# install via OPENCILK=$ZERA_KITSUNE): `-ftapir=none` keeps the
+# Tapir IR and reducer intrinsics, and zera-tag-gpu-loops stands in for
+# [[tapir::target("cuda")]] (functions annotated "zera_gpu").
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+: "${ZERA_KITSUNE:?set ZERA_KITSUNE to the Zera/Kitsune build directory}"
+OPENCILK="${OPENCILK:-/opt/opencilk}"
+PASS="${ZERA_PASS:-$here/../pass/ZeraRustTapirify.so}"
+CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
+O="${ZERA_OPT:-1}"
+KITMALLOC="${ZERA_KITMALLOC:-${ZERA_SRC:?set ZERA_SRC to the Zera/Kitsune source tree}/cilk-kitsune/kitcuda_malloc.cpp}"
+src="$1"; shift
+[[ "$1" == "-o" ]] || { echo "usage: zera-cxx SRC -o OUT [flags]"; exit 2; }
+out="$2"; shift 2
+mkdir -p "$(dirname "$out")"
+work="${ZERA_KEEP:-$(mktemp -d -t zera-cxx-XXXXXX)}"; mkdir -p "$work"
+lib="$ZERA_KITSUNE/lib/clang/19/lib"; cilk="$lib/x86_64-unknown-linux-gnu"
+kitrt="${ZERA_KITRT_LIB:-$lib}"; kitcuda_bc="${ZERA_KITCUDA_BC:-$lib/kitcuda.bc}"
+v() { [[ -n "${ZERA_VERBOSE:-}" ]] && echo "zera-cxx: $*" >&2; "$@"; }
+
+v "$OPENCILK/bin/clang++" -fopencilk -ftapir=none -O"$O" -fno-unroll-loops -fno-vectorize \
+  -fno-slp-vectorize -std=c++17 -fPIC "$@" -S -emit-llvm "$src" -o "$work/in.ll"
+v "$ZERA_KITSUNE/bin/opt" -load-pass-plugin="$PASS" \
+  -passes="zera-tag-gpu-loops,tapir-lowering<O$O>,tapir-memops-replacement" \
+  --tapir-target=opencilk --use-opencilk-runtime-bc \
+  --opencilk-runtime-bc-path="$cilk/libopencilk-abi.bc" \
+  --use-kitcuda-runtime-bc --kitcuda-runtime-bc-path="$kitcuda_bc" --cuabi-embed-ptx --cuabi-arch="${ZERA_CUDA_ARCH:-sm_80}" \
+  ${ZERA_OPT_ARGS:-} "$work/in.ll" -o "$work/lowered.bc"
+v "$ZERA_KITSUNE/bin/clang++" -O"$(( O > 2 ? O : 2 ))" -fPIC "$work/lowered.bc" \
+  "$KITMALLOC" -o "$out" \
+  -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" -lcudart \
+  -L"$cilk" -Wl,-rpath,"$cilk" -lopencilk -lopencilk-personality-cpp \
+  -L"$kitrt" -Wl,-rpath,"$kitrt" -lkitrt
+[[ -z "${ZERA_KEEP:-}" ]] && rm -rf "$work"
+exit 0

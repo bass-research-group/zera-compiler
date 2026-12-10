@@ -1,0 +1,23 @@
+[package]
+name = "zera-zkp"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "zera_zkp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zkp-bench"
+path = "src/main.rs"
+
+[features]
+checked = []
+u128-mul = []
+
+[dependencies]
+zera = { path = "../../crates/zera" }
+
+[lints]
+workspace = true

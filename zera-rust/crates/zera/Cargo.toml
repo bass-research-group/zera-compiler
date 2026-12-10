@@ -1,0 +1,12 @@
+[package]
+name = "zera"
+version = "0.1.0"
+edition = "2021"
+description = "Data-parallel loops and reducers for the Zera compiler (Rust front end prototype)"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(zera)'] }
