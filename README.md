@@ -14,14 +14,34 @@ the GPU are marked `[[zera::target("gpu")]]`. Zera compiles that one source
 to multicore CPUs, through the OpenCilk runtime, and to NVIDIA GPUs, through
 its CUDA lowering. Data lives in unified memory, so the program needs no
 explicit host-device copies. The compiler is built on LLVM 19, OpenCilk's
-Tapir IR and the Kitsune GPU back end. Rust programs can use the same back
-end through [zera-rust](zera-rust/). This repository accompanies the HPCA 2027
-paper *Scalable Zero-knowledge Proof Made Easy*.
+Tapir IR and the Kitsune GPU back end. This repository accompanies the HPCA
+2027 paper *Scalable Zero-knowledge Proof Made Easy*.
 
 The native Zera compiler supports mixed CPU and CUDA programs. For artifact
 evaluation, follow the pinned build, smoke tests, and Shockwave Table XI
 workflow. [Compiler evaluation guide](cilk-kitsune/ARTIFACT.md) ·
 [Workload evaluation guide](https://github.com/bass-research-group/zera-hpca27-artifact/blob/main/REPRODUCE-ALL.md)
+
+Rust programs can use the same back end through [zera-rust](zera-rust/).
+
+## Experimental features
+
+These features are under development and are not part of the paper's
+evaluation.
+
+- **Rust support ([zera-rust](zera-rust/)).** Rust programs written against
+  the `zera` crate (`par_for`, `par_for_grain` and reducers) compile through
+  Zera's back end to multicore CPUs and NVIDIA GPUs. It needs a stock rustc
+  1.86, whose LLVM 19 matches Zera's, and no changes to rustc. On the GPU, the
+  Rust and C++ versions of the same ZKP kernels run in the same time, and
+  Plonky3's Goldilocks field code runs unchanged inside Zera loops. The
+  current prototype supports only parallel loops over ranges and reducers.
+- **AMD GPU support.** Zera's HIP lowering (`HipABI.cpp`) compiles parallel
+  loops for current AMD GPUs (gfx908, gfx90a, gfx942, gfx10xx and gfx11xx).
+  With the fixed HIP runtime, C++ test programs run correctly on MI100 and
+  MI210 GPUs. The default build enables only the CUDA and OpenCilk targets; for AMD,
+  add `hip` to `KITSUNE_ENABLED_TAPIR_TARGETS` and build with ROCm. Rust loops
+  with `Target::Hip` compile for AMD GPUs but have not yet been run on one.
 
 ---
 # The LLVM Compiler Infrastructure
