@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # zera-cxx SRC.cpp -o OUT [extra clang flags]
 # Builds a C++ OpenCilk program with Zera's back end, the same way as Zera's
-# ock++ driver, but with the stock OpenCilk front end: `-ftapir=none` keeps the
+# ock++ driver, but with an OpenCilk front end (stock OpenCilk 19, or the Zera
+# install via OPENCILK=$ZERA_KITSUNE): `-ftapir=none` keeps the
 # Tapir IR and reducer intrinsics, and zera-tag-gpu-loops stands in for
 # [[tapir::target("cuda")]] (functions annotated "zera_gpu").
 set -euo pipefail

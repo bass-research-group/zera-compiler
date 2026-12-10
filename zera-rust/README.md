@@ -41,7 +41,7 @@ Rust, C++ and Plonky3 versions produce identical checksums.
 | `pass/ZeraRustTapirify.cpp` | LLVM pass plugin. Rewrites `__zera_par_for` into a canonical Tapir loop (syncregion/detach/reattach/sync, `tapir.loop.spawn.strategy=1`, `tapir.loop.target`) and inlines the body; maps reducer markers to `llvm.reducer.register` / `llvm.hyper.lookup` / `llvm.reducer.unregister`. For GPU loops it also: inlines the body's callees (Zera only recognizes reducers inside the kernel itself); turns Rust panics into `llvm.trap`, using GPU-only clones of callees that can panic so host code keeps real panics; drops empty `asm!("")` barriers; and rejects real host inline assembly with a clear error. A second pass, `zera-tag-gpu-loops`, tags `cilk_for` loops in C++ functions annotated `zera_gpu`, for C++ baselines built with stock OpenCilk. |
 | `driver/cargo-zera` | Runs `cargo` with rustc 1.86 (LLVM 19.1.7, the same major version as Zera's LLVM 19.1.2), `-C linker-plugin-lto` (rustc emits bitcode) and `-C linker=zera-link`. |
 | `driver/zera-link` | Merges the crates' bitcode, runs `zera-rust-tapirify` then Zera's `tapir-lowering` and `tapir-memops-replacement` (same flags as Zera's `ock++`), compiles, and links with the OpenCilk, kitrt and CUDA runtimes. The Rust standard library stays native; build scripts and proc macros (no markers) are compiled normally. |
-| `driver/zera-cxx` | Same pipeline for C++: stock OpenCilk `-ftapir=none` + `zera-tag-gpu-loops` in place of Zera's private front end. |
+| `driver/zera-cxx` | Same pipeline for C++: an OpenCilk front end with `-ftapir=none` + `zera-tag-gpu-loops` in place of Zera's `[[tapir::target("cuda")]]` annotations. Works with stock OpenCilk 19 or the Zera compiler's own front end. |
 | `vendor/p3-goldilocks` | Plonky3 `p3-goldilocks` 0.2.0 with one change: its x86 inline assembly is gated on `not(zera)` (two `cfg` lines), so Zera builds use its portable Rust path. |
 
 ## Results
@@ -112,12 +112,23 @@ CPU Merkle 2^18: 110 ms default, 44 ms with u128 multiply.
 usable: another user's process started sharing the GPU and added about 2 ms
 per synchronization.
 
-## Required changes to Zera's LLVM (separate PR)
+### With the main-branch compiler (GTX 1080 Ti, 2026-12-09)
+
+`results/fatality-main-2026-12-09.txt`: zera-rust built against the Zera
+compiler from this repository's main branch (`850a544`, built and installed
+per `cilk-kitsune/ARTIFACT.md`). All examples, ZKP kernels and Plonky3 kernels
+pass on the CPU and the GPU with the same checksums as the serial reference,
+and run in the same time as with the earlier Kitsune build (e.g. NTT 2^22 on
+the GPU: 8.02 ms vs 8.06 ms). The C++ comparison gives the same results with
+stock OpenCilk or the Zera front end (`OPENCILK=$ZERA_KITSUNE`).
+
+## Changes to Zera's LLVM (now on main)
 
 zera-rust itself changes nothing in Zera; it runs `opt` and the runtimes of
-an existing Zera build. Plain GPU loops work with Zera as is, but some cases
-need these fixes to `llvm/lib/Transforms/Tapir`, to be submitted separately
-with the Kitsune sources:
+an existing Zera build. Plain GPU loops work with any Zera build, but some
+cases need the fixes below. All four are in this repository's main branch
+(`3ef58a6`, `6c5e968`, `52f6fa2`), so the main-branch compiler needs nothing
+extra; older Zera/Kitsune builds need them applied.
 
 1. **Kernels with exit paths miscompile (`CudaABI.cpp`).** CudaABI collects
    the functions a kernel uses only from loop blocks, so a call that appears
@@ -133,9 +144,12 @@ with the Kitsune sources:
    `Target::Hip`.
 3. **Build fixes:** `CudaABI.cpp` does not compile with GCC (a struct member
    named `Type`); the CUDA-to-PTX version table lacks CUDA 12.6 and 12.7.
-4. **Runtime:** a kitrt built with both the CUDA and HIP runtimes crashes at
-   exit when `malloc` is replaced (as `zera-cxx` does); build a CUDA-only kitrt
-   (`ZERA_KITRT_LIB`, `ZERA_KITCUDA_BC`) or disable HIP in Zera's build.
+4. **Runtime:** a kitrt built with both the CUDA and HIP runtimes crashed at
+   exit when `malloc` is replaced (as `zera-cxx` does). The main-branch build
+   enables only the `cuda` and `opencilk` targets, so its kitrt is CUDA-only,
+   and main also fixes the HIP runtime's exit crash. With an older build that
+   includes HIP, point `ZERA_KITRT_LIB` and `ZERA_KITCUDA_BC` at a CUDA-only
+   kitrt.
 
 ## Observations about Zera's design (not changed)
 
@@ -160,17 +174,18 @@ with the Kitsune sources:
 Rust loops with `Target::Hip` compile through Kitsune's AMD lowering (gfx90a)
 with fix 2 above. Running them needs Kitsune's HIP runtime to work: on NCSA
 Delta (MI100 gfx908 and MI210 gfx90a, ROCm 7.14), Kitsune C++ test programs
-compute correct results, but crash at exit in HIP teardown (the HIP runtime
-has already shut down when Kitsune's exit handler runs). That is being fixed
-in the Kitsune runtime, not here.
+computed correct results but crashed at exit in HIP teardown (the HIP runtime
+had already shut down when Kitsune's exit handler ran). Main's HIP runtime no
+longer calls HIP at exit (`52f6fa2`); Rust `Target::Hip` programs have not
+been re-run on AMD GPUs since that fix.
 
 ## Caveats
 
 - The Merkle hash has Poseidon's compute shape (x^7 S-box, 8 full + 22
   partial rounds, width 8, circulant MDS) but generated round constants, so it
   is not a vetted Poseidon instance.
-- The C++ baseline uses stock OpenCilk + `zera-tag-gpu-loops`, not Zera's own
-  front end.
+- The C++ baseline in the RTX 5080 results was built with stock OpenCilk +
+  `zera-tag-gpu-loops`, not Zera's own front end.
 - CPU timings are on shared machines and vary by up to about 2x between runs;
   GPU timings are stable (the RTX 5080 was otherwise idle).
 - The RTX 5080 runs sm_90 PTX JIT-compiled by the driver (Zera's LLVM 19
@@ -188,13 +203,23 @@ in the Kitsune runtime, not here.
 
 ## Build and run
 
-Requirements: a Zera build (Kitsune fork with the `cuda` and `opencilk`
-Tapir targets), rustup with toolchain 1.86.0 (`rustup toolchain install
-1.86.0`), a CUDA toolkit, and, for the C++ baseline, an OpenCilk 19 install
-(`OPENCILK`, default `/opt/opencilk`).
+Requirements:
+
+- **The Zera compiler** from this repository's main branch, built and
+  installed as in [`cilk-kitsune/ARTIFACT.md`](../cilk-kitsune/ARTIFACT.md).
+  `env.example.sh` expects its install prefix at `build/install` in the
+  repository root (the guide's `ZERA_PREFIX`); set `ZERA_KITSUNE` otherwise.
+  Any other Zera/Kitsune build with the `cuda` and `opencilk` Tapir targets
+  also works if it has the fixes listed above.
+- **Rust:** rustup with toolchain 1.86.0 (`rustup toolchain install 1.86.0`).
+- **CUDA:** a CUDA toolkit (`CUDA_HOME`).
+- **C++ baseline only:** an OpenCilk front end (`OPENCILK`). This is either
+  stock OpenCilk 19 (the default, `/opt/opencilk`) or the Zera install
+  (`OPENCILK=$ZERA_KITSUNE`).
 
 ```bash
-cp env.example.sh env.sh && $EDITOR env.sh       # set ZERA_KITSUNE, ZERA_SRC, CUDA_HOME, ZERA_CUDA_ARCH
+cd zera-rust
+cp env.example.sh env.sh && $EDITOR env.sh       # check ZERA_KITSUNE, CUDA_HOME, ZERA_CUDA_ARCH
 source env.sh
 pass/build.sh                                    # builds pass/ZeraRustTapirify.so
 cargo +1.86.0 build --release                    # serial reference build (no Zera)
