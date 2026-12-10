@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="zera-logo.png" alt="Zera" width="420">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="zera-logo-dark.png">
+    <img src="zera-logo.png" alt="Zera" width="420">
+  </picture>
 </p>
 
 # Zera Compiler
