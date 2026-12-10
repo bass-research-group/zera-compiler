@@ -16,6 +16,7 @@ KITMALLOC="${ZERA_KITMALLOC:-${ZERA_SRC:?set ZERA_SRC to the Zera/Kitsune source
 src="$1"; shift
 [[ "$1" == "-o" ]] || { echo "usage: zera-cxx SRC -o OUT [flags]"; exit 2; }
 out="$2"; shift 2
+mkdir -p "$(dirname "$out")"
 work="${ZERA_KEEP:-$(mktemp -d -t zera-cxx-XXXXXX)}"; mkdir -p "$work"
 lib="$ZERA_KITSUNE/lib/clang/19/lib"; cilk="$lib/x86_64-unknown-linux-gnu"
 kitrt="${ZERA_KITRT_LIB:-$lib}"; kitcuda_bc="${ZERA_KITCUDA_BC:-$lib/kitcuda.bc}"
