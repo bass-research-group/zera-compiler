@@ -1,4 +1,19 @@
+<p align="center">
+  <img src="zera-logo.png" alt="Zera" width="420">
+</p>
+
 # Zera Compiler
+
+Zera makes scalable zero-knowledge proof (ZKP) systems easy to write. You
+write the prover once as an ordinary C++ program with fork-join parallelism:
+`parallel_for` loops and reducers (`par_reducer`). Loops that should run on
+the GPU are marked `[[zera::target("gpu")]]`. Zera compiles that one source
+to multicore CPUs, through the OpenCilk runtime, and to NVIDIA GPUs, through
+its CUDA lowering. Data lives in unified memory, so the program needs no
+explicit host-device copies. The compiler is built on LLVM 19, OpenCilk's
+Tapir IR and the Kitsune GPU back end. Rust programs can use the same back
+end through [zera-rust](zera-rust/). This repository accompanies the HPCA 2027
+paper *Scalable Zero-knowledge Proof Made Easy*.
 
 The native Zera compiler supports mixed CPU and CUDA programs. For artifact
 evaluation, follow the pinned build, smoke tests, and Shockwave Table XI
