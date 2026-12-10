@@ -1,9 +1,12 @@
-# The LLVM Compiler Infrastructure
+# Zera Compiler
 
 The native Zera compiler supports mixed CPU and CUDA programs. For artifact
 evaluation, follow the pinned build, smoke tests, and Shockwave Table XI
 workflow. [Compiler evaluation guide](cilk-kitsune/ARTIFACT.md) ·
 [Workload evaluation guide](https://github.com/bass-research-group/zera-hpca27-artifact/blob/main/REPRODUCE-ALL.md)
+
+---
+# The LLVM Compiler Infrastructure
 
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/llvm/llvm-project/badge)](https://securityscorecards.dev/viewer/?uri=github.com/llvm/llvm-project)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/8273/badge)](https://www.bestpractices.dev/projects/8273)
