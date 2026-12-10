@@ -7,27 +7,27 @@
 
 # Zera Compiler
 
-Zera makes scalable zero-knowledge proof (ZKP) systems easy to write. You
-write the prover once as an ordinary C++ program with fork-join parallelism:
-`parallel_for` loops and reducers (`par_reducer`). Loops that should run on
-the GPU are marked `[[zera::target("gpu")]]`. Zera compiles that one source
-to multicore CPUs, through the OpenCilk runtime, and to NVIDIA GPUs, through
-its CUDA lowering. Data lives in unified memory, so the program needs no
-explicit host-device copies. The compiler is built on LLVM 19, OpenCilk's
-Tapir IR and the Kitsune GPU back end. This repository accompanies the HPCA
-2027 paper *Scalable Zero-knowledge Proof Made Easy*.
+Zera makes hardware accelerators easy to program. You write the program
+(e.g., a zero-knowledge prover) once as an ordinary C++ program with 
+[Cilk](https://www.opencilk.org/)-style parallelism: 
+`cilk_for` loops and reducers (`cilk_reducer`). 
+Loops that should run on the GPU are marked `gpu`. Zera compiles that one 
+source to multicore CPUs, through the OpenCilk runtime, and to NVIDIA GPUs, 
+through its CUDA lowering. Data lives in unified memory, so the program needs no
+explicit host-device copies. The compiler is built on LLVM 19, [OpenCilk](https://www.opencilk.org/)'s
+Tapir IR and the [Kitsune](https://github.com/lanl/kitsune) GPU back end. 
+This repository accompanies the HPCA 2027 paper *Scalable Zero-knowledge Proof Made Easy*.
 
 The native Zera compiler supports mixed CPU and CUDA programs. For artifact
 evaluation, follow the pinned build, smoke tests, and Shockwave Table XI
 workflow. [Compiler evaluation guide](cilk-kitsune/ARTIFACT.md) ·
 [Workload evaluation guide](https://github.com/bass-research-group/zera-hpca27-artifact/blob/main/REPRODUCE-ALL.md)
 
-Rust programs can use the same back end through [zera-rust](zera-rust/).
+Rust programs can use the same backend through [zera-rust](zera-rust/).
 
 ## Experimental features
 
-These features are under development and are not part of the paper's
-evaluation.
+These features are under development and are not part of the paper's evaluation.
 
 - **Rust support ([zera-rust](zera-rust/)).** Rust programs written against
   the `zera` crate (`par_for`, `par_for_grain` and reducers) compile through
@@ -42,6 +42,21 @@ evaluation.
   MI210 GPUs. The default build enables only the CUDA and OpenCilk targets; for AMD,
   add `hip` to `KITSUNE_ENABLED_TAPIR_TARGETS` and build with ROCm. Rust loops
   with `Target::Hip` compile for AMD GPUs but have not yet been run on one.
+
+## Citation
+
+If you use Zera in your research, please cite our paper:
+
+```bibtex
+@inproceedings{zera,
+    title = {Scalable Zero-knowledge Proof Made Easy},
+    author = {Chengyuan Ma and Mario Mrowka and Udbhav Saxena and Tao B. Schardl and Charles E. Leiserson and Xuhao Chen},
+    booktitle = {Proceedings of IEEE International Symposium on High-Performance Computer Architecture},
+    series = {HPCA},
+    year={2027},
+    url={https://chenxuhao.github.io/docs/hpca-2027.pdf},
+}
+```
 
 ---
 # The LLVM Compiler Infrastructure
